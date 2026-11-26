@@ -6,9 +6,9 @@ Kho tài liệu phân tích và thiết kế các chức năng thuộc phân h�
 
 | Mục | Chức năng | Trạng thái |
 | --- | --- | --- |
-| 01 | Chức năng 1 | Chờ phân tích |
-| 02 | Phân tích dòng tiền và phát hiện giao dịch đáng ngờ | Đã phân tích sơ bộ |
-| 03 | Chức năng 3 | Chờ phân tích |
-| 04 | Chức năng 4 | Chờ phân tích |
+| 01 | Rà soát & Khắc phục lỗi giao dịch cho Chi nhánh | Chờ phân tích chi tiết |
+| 02 | Bộ công cụ Phân tích Dòng tiền & Xử lý Sao kê | Đã phân tích |
+| 03 | Dashboard Giám sát tiến độ & Đóng gói Báo cáo nộp lại NHNN | Chờ phân tích chi tiết |
+| 04 | Theo dõi Tuân thủ Quy chế & Danh bạ Đầu mối | Chờ phân tích chi tiết |
 
 Chi tiết xem tại thư mục [`docs`](docs/README.md).

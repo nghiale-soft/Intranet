@@ -1,4 +1,4 @@
-# Chức năng 2: Phân tích dòng tiền và phát hiện giao dịch đáng ngờ
+# Chức năng 2: Bộ công cụ Phân tích Dòng tiền & Xử lý Sao kê
 
 ## 1. Mục tiêu
 

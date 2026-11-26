@@ -4,10 +4,10 @@ Thư mục này quản lý tài liệu của bốn chức năng lớn trong ph�
 
 ## Danh mục
 
-1. [Chức năng 1](01-chuc-nang-1/README.md) — chờ bổ sung.
-2. [Phân tích dòng tiền và phát hiện giao dịch đáng ngờ](02-phan-tich-dong-tien/README.md).
-3. [Chức năng 3](03-chuc-nang-3/README.md) — chờ bổ sung.
-4. [Chức năng 4](04-chuc-nang-4/README.md) — chờ bổ sung.
+1. [Rà soát & Khắc phục lỗi giao dịch cho Chi nhánh](01-ra-soat-khac-phuc-loi-giao-dich/README.md) — chờ phân tích chi tiết.
+2. [Bộ công cụ Phân tích Dòng tiền & Xử lý Sao kê](02-phan-tich-dong-tien-xu-ly-sao-ke/README.md) — đã phân tích.
+3. [Dashboard Giám sát tiến độ & Đóng gói Báo cáo nộp lại NHNN](03-dashboard-giam-sat-bao-cao-nhnn/README.md) — chờ phân tích chi tiết.
+4. [Theo dõi Tuân thủ Quy chế & Danh bạ Đầu mối](04-theo-doi-tuan-thu-danh-ba-dau-moi/README.md) — chờ phân tích chi tiết.
 
 ## Quy ước cập nhật
 
