@@ -175,14 +175,14 @@ Nếu migration fail, đọc log `migrate` trước. Nếu frontend không build
 
 ## 7. Test và build kiểm chứng
 
-Backend test cần kết nối tới PostgreSQL đã migrate. Chạy từ root với secret/password tương ứng:
+Backend test cần kết nối tới PostgreSQL đã migrate. Chạy từ root với password tương ứng:
 
 ```sh
 export POSTGRES_HOST=...
 export POSTGRES_PORT=55433
 export POSTGRES_DB=intranet_demo
 export POSTGRES_USER=intranet
-export POSTGRES_PASSWORD_FILE="$PWD/.secrets/postgres-password"
+export POSTGRES_PASSWORD=...
 uv --directory backend run python -m unittest discover -s tests -v
 ```
 
