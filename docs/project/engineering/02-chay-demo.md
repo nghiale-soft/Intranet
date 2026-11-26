@@ -2,17 +2,11 @@
 
 ## Docker Compose
 
-`compose.yaml` chạy Next.js và Flask, với một job Alembic chạy migration trước khi Flask khởi động. PostgreSQL chạy riêng trên máy bàn Windows với `compose.postgres.yaml` và volume bền vững. PostgreSQL lắng nghe trên địa chỉ riêng được cấu hình qua `POSTGRES_BIND_ADDRESS`.
+`compose.yaml` chạy Next.js và Flask, với một job Alembic chạy migration trước khi Flask khởi động. PostgreSQL được quản trị và chạy sẵn trên VPS; repository này không chạy PostgreSQL local.
 
-File `.env` đặt cạnh Compose. Dùng `.env.example` làm mẫu nếu thiết lập trên máy mới. `POSTGRES_HOST` và `POSTGRES_PORT` là địa chỉ và cổng Flask dùng để kết nối. `POSTGRES_PASSWORD` là mật khẩu dùng chung của ứng dụng và PostgreSQL. Git bỏ qua file `.env`.
+File `.env` đặt cạnh Compose. Dùng `.env.example` làm mẫu nếu thiết lập trên máy mới. `POSTGRES_HOST` và `POSTGRES_PORT` là địa chỉ và cổng PostgreSQL mà container backend dùng để kết nối. `POSTGRES_PASSWORD` là mật khẩu dùng chung của ứng dụng và PostgreSQL. Git bỏ qua file `.env`.
 
-Trên máy Windows sau khi đã đặt file `.env` trong thư mục triển khai:
-
-```powershell
-docker compose --env-file .env -f compose.postgres.yaml up -d --wait
-```
-
-Trên máy phát triển, sau khi PostgreSQL sẵn sàng:
+Sau khi PostgreSQL trên VPS sẵn sàng và `.env` đã trỏ đúng tới VPS:
 
 ```sh
 docker compose --env-file .env up --build -d --wait
@@ -22,7 +16,7 @@ Mở `http://127.0.0.1:3301` hoặc cổng `FRONTEND_PORT` đã cấu hình. Dù
 
 ## Chạy trực tiếp để phát triển
 
-Chuẩn bị PostgreSQL local và một database riêng cho demo. Cấu hình `DATABASE_URL` theo dạng `postgresql+psycopg://<user>@127.0.0.1:<port>/<database>` cho cả migration lẫn Flask. Dùng thông tin kết nối local của bạn.
+Chuẩn bị một database riêng trên PostgreSQL VPS cho demo. Cấu hình `DATABASE_URL` theo dạng `postgresql+psycopg://<user>@<vps-host>:<port>/<database>` cho cả migration lẫn Flask. Dùng thông tin kết nối của VPS.
 
 ### Backend
 

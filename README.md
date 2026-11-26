@@ -37,24 +37,24 @@ Mở `.env` và đặt các giá trị sau:
 
 ```dotenv
 FRONTEND_PORT=3301
-POSTGRES_HOST=...
-POSTGRES_PORT=55433
-POSTGRES_BIND_ADDRESS=...
+POSTGRES_HOST=<địa chỉ PostgreSQL trên VPS>
+POSTGRES_PORT=5432
 POSTGRES_DB=intranet_demo
 POSTGRES_USER=intranet
 POSTGRES_PASSWORD=...
 ```
 
-`POSTGRES_PASSWORD` chỉ dùng local. Không commit `.env`, mật khẩu hoặc dữ liệu thật.
+`POSTGRES_PASSWORD` chỉ dùng cho môi trường VPS/dev tương ứng. Không commit `.env`, mật khẩu hoặc dữ liệu thật.
 
-## 3. Cách A — dùng PostgreSQL đã có sẵn
+## 3. Kết nối PostgreSQL trên VPS
 
-Dùng cách này khi PostgreSQL chạy trên máy khác hoặc đã được quản trị riêng.
+PostgreSQL được quản trị và chạy sẵn trên VPS; repository này chỉ chạy migration, backend và frontend.
 
 - `POSTGRES_HOST`: hostname/IP mà **container backend** có thể kết nối tới.
-- `POSTGRES_PORT`: cổng PostgreSQL mà backend nhìn thấy.
+- `POSTGRES_PORT`: cổng PostgreSQL trên VPS, thường là `5432`.
 - Database, user và password phải tồn tại trước khi chạy migration.
-- Nếu PostgreSQL có firewall, chỉ mở quyền cho máy dev/container cần thiết.
+- Firewall/security group của VPS phải cho phép kết nối từ máy/container chạy backend.
+- Không chạy thêm một PostgreSQL local bằng Compose cho project này.
 
 Kiểm tra cấu hình Compose trước khi chạy:
 
@@ -70,39 +70,7 @@ docker compose --env-file .env up --build -d --wait
 
 `migrate` chạy `alembic upgrade head` trước. Backend chỉ khởi động sau khi migration thành công; frontend chỉ khởi động sau khi backend healthy.
 
-## 4. Cách B — chạy PostgreSQL bằng Docker Compose
-
-Cách này phù hợp cho máy dev mới. Docker Desktop cần cho phép container truy cập host qua `host.docker.internal`.
-
-Trong `.env`, dùng cấu hình local sau:
-
-```dotenv
-POSTGRES_HOST=host.docker.internal
-POSTGRES_PORT=55433
-POSTGRES_BIND_ADDRESS=0.0.0.0
-```
-
-Khởi động database trước:
-
-```sh
-docker compose --env-file .env -f compose.postgres.yaml up -d --wait
-```
-
-Sau khi PostgreSQL healthy, khởi động ứng dụng:
-
-```sh
-docker compose --env-file .env up --build -d --wait
-```
-
-`compose.postgres.yaml` tạo volume `postgres_data` để giữ dữ liệu qua lần restart. Chỉ xóa volume khi muốn làm sạch database demo hoàn toàn:
-
-```sh
-docker compose --env-file .env -f compose.postgres.yaml down -v
-```
-
-Lệnh `down -v` xóa dữ liệu local và không dùng cho database có dữ liệu cần giữ.
-
-## 5. Mở ứng dụng và chạy luồng demo
+## 4. Mở ứng dụng và chạy luồng demo
 
 Mở:
 
@@ -137,7 +105,6 @@ Xem container:
 
 ```sh
 docker compose --env-file .env ps
-docker compose --env-file .env -f compose.postgres.yaml ps
 ```
 
 Xem log tất cả service:
@@ -206,13 +173,13 @@ Dừng application nhưng giữ database:
 docker compose --env-file .env down
 ```
 
-Dừng database demo nhưng giữ volume:
+PostgreSQL trên VPS không được dừng hoặc xóa từ repository này. Chỉ dừng các container của ứng dụng:
 
 ```sh
-docker compose --env-file .env -f compose.postgres.yaml down
+docker compose --env-file .env down
 ```
 
-Xóa image/container không còn dùng chỉ khi đã kiểm tra không có project khác phụ thuộc chúng. Không dùng `down -v` nếu cần giữ dữ liệu.
+Xóa image/container không còn dùng chỉ khi đã kiểm tra không có project khác phụ thuộc chúng.
 
 ## 9. Cấu trúc chính
 
@@ -220,7 +187,6 @@ Xóa image/container không còn dùng chỉ khi đã kiểm tra không có proj
 - [frontend/](frontend/) — Next.js UI và Cytoscape graph.
 - [mock/](mock/) — 7 XML giả lập, manifest và runbook demo.
 - [compose.yaml](compose.yaml) — migration, backend, frontend.
-- [compose.postgres.yaml](compose.postgres.yaml) — PostgreSQL local tùy chọn.
 - [docs/project/PROJECT-INDEX.md](docs/project/PROJECT-INDEX.md) — mục lục tài liệu thiết kế.
 - [AGENTS.md](AGENTS.md) — điểm vào quy tắc cho AI/dev agent.
 
