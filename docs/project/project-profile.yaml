@@ -1,0 +1,27 @@
+project:
+  name: Intranet QLTT
+  type: intranet
+  team_size: 4
+  status: documentation-draft
+  current_phase: xml-graph-alert-demo
+  input:
+    mvp_format: XML
+    mvp_schema_version: "0.1"
+    mvp_reference: mock/case-dn-*.xml
+    later_document_types: [sao kê, chứng từ giao dịch]
+    later_ocr_output_formats: [XML, raw text]
+  confirmed_technologies:
+    frontend: Next.js
+    backend: Flask (Python)
+    database: PostgreSQL
+    graph_visualization:
+      library: Cytoscape.js
+      package: cytoscape
+documentation:
+  primary_language: vi-VN
+  primary_language_evidence: Bảng phạm vi QLTT và trao đổi nghiệp vụ bằng tiếng Việt
+  fallback_language: en
+verification:
+  business_verification:
+    required: true
+    status: planned

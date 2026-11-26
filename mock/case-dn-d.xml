@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<statement id="case-dn-d" schemaVersion="0.1" synthetic="true">
+  <period from="2026-08-01" to="2026-11-14"/>
+  <account id="TEST-DN-004" bankCode="MOCK-NH01" displayName="Công ty TNHH Dịch vụ Lam Hải Đăng"/>
+  <transactions>
+    <transaction id="dn-d-hist-08-d-01" timestamp="2026-08-04T09:25:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-HIST-08-D-01">
+      <amount currency="VND">142000000</amount>
+      <counterparty accountId="TEST-DN-032" bankCode="MOCK-NH02" displayName="Công ty TNHH Nội thất Gỗ Sương Mai"/>
+      <description>Thanh toán hóa đơn LHĐ-0804</description>
+      <balanceAfter currency="VND">178500000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-08-d-02" timestamp="2026-08-05T10:12:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-HIST-08-D-02">
+      <amount currency="VND">57800000</amount>
+      <counterparty accountId="TEST-DN-033" bankCode="MOCK-NH05" displayName="Công ty TNHH Bao bì Lam Mộc"/>
+      <description>Thanh toán bao bì hóa đơn LM-0805</description>
+      <balanceAfter currency="VND">120700000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-08-d-03" timestamp="2026-08-22T15:55:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-HIST-08-D-03">
+      <amount currency="VND">12460000</amount>
+      <counterparty accountId="TEST-DN-031" bankCode="MOCK-NH03" displayName="Công ty TNHH Giao nhận Bến Cát Trắng"/>
+      <description>Đối soát cước kho GN-0822</description>
+      <balanceAfter currency="VND">108240000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-09-d-01" timestamp="2026-09-04T09:25:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-HIST-09-D-01">
+      <amount currency="VND">147300000</amount>
+      <counterparty accountId="TEST-DN-032" bankCode="MOCK-NH02" displayName="Công ty TNHH Nội thất Gỗ Sương Mai"/>
+      <description>Thanh toán hóa đơn LHĐ-0904</description>
+      <balanceAfter currency="VND">255540000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-09-d-02" timestamp="2026-09-05T10:12:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-HIST-09-D-02">
+      <amount currency="VND">59050000</amount>
+      <counterparty accountId="TEST-DN-033" bankCode="MOCK-NH05" displayName="Công ty TNHH Bao bì Lam Mộc"/>
+      <description>Thanh toán bao bì hóa đơn LM-0905</description>
+      <balanceAfter currency="VND">196490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-wave-b01" timestamp="2026-09-09T08:45:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-WAVE-B01">
+      <amount currency="VND">580000000</amount>
+      <counterparty accountId="TEST-DN-031" bankCode="MOCK-NH03" displayName="Công ty TNHH Giao nhận Bến Cát Trắng"/>
+      <description>Thanh toán hóa đơn LHĐ-0909A</description>
+      <balanceAfter currency="VND">776490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-wave-b02" timestamp="2026-09-09T09:02:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-WAVE-B02">
+      <amount currency="VND">465000000</amount>
+      <counterparty accountId="TEST-DN-032" bankCode="MOCK-NH02" displayName="Công ty TNHH Nội thất Gỗ Sương Mai"/>
+      <description>Thanh toán hóa đơn LHĐ-0909B</description>
+      <balanceAfter currency="VND">1241490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-wave-b03" timestamp="2026-09-09T09:28:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-WAVE-B03">
+      <amount currency="VND">920000000</amount>
+      <counterparty accountId="TEST-DN-033" bankCode="MOCK-NH05" displayName="Công ty TNHH Bao bì Lam Mộc"/>
+      <description>Đặt cọc lô bao bì theo hợp đồng LM-09</description>
+      <balanceAfter currency="VND">321490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-net-8" timestamp="2026-09-11T09:30:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-008">
+      <amount currency="VND">675000000</amount>
+      <counterparty accountId="TEST-DN-044" bankCode="MOCK-NH03" displayName="Công ty TNHH Vật tư Sao Đồi"/>
+      <description>Hóa đơn LHĐ-0911</description>
+      <balanceAfter currency="VND">996490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-net-9" timestamp="2026-09-11T16:05:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-009">
+      <amount currency="VND">540000000</amount>
+      <counterparty accountId="TEST-DN-046" bankCode="MOCK-NH05" displayName="Công ty TNHH Kho vận Cầu Gió"/>
+      <description>Hóa đơn kho vận KV-0911</description>
+      <balanceAfter currency="VND">456490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-net-29" timestamp="2026-09-13T11:20:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-029">
+      <amount currency="VND">148000000</amount>
+      <counterparty identityStatus="UNRESOLVED" bankCode="MOCK-NH01"/>
+      <description>Thanh toán dịch vụ</description>
+      <balanceAfter currency="VND">308490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-wave-b05" timestamp="2026-09-16T15:44:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-WAVE-B05">
+      <amount currency="VND">1510000000</amount>
+      <counterparty accountId="TEST-DN-003" bankCode="MOCK-NH03" displayName="Phạm An Thu Hà"/>
+      <description>Thanh toán dịch vụ</description>
+      <balanceAfter currency="VND">1818490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-wave-b06" timestamp="2026-09-18T08:23:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-WAVE-B06">
+      <amount currency="VND">1280000000</amount>
+      <counterparty accountId="TEST-DN-005" bankCode="MOCK-NH02" displayName="Trần Gia Tuấn Anh"/>
+      <description>Đối soát đợt 1</description>
+      <balanceAfter currency="VND">538490000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-09-d-03" timestamp="2026-09-22T15:55:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-HIST-09-D-03">
+      <amount currency="VND">13170000</amount>
+      <counterparty accountId="TEST-DN-031" bankCode="MOCK-NH03" displayName="Công ty TNHH Giao nhận Bến Cát Trắng"/>
+      <description>Đối soát cước kho GN-0922</description>
+      <balanceAfter currency="VND">525320000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-10-d-01" timestamp="2026-10-04T09:25:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-HIST-10-D-01">
+      <amount currency="VND">152600000</amount>
+      <counterparty accountId="TEST-DN-032" bankCode="MOCK-NH02" displayName="Công ty TNHH Nội thất Gỗ Sương Mai"/>
+      <description>Thanh toán hóa đơn LHĐ-1004</description>
+      <balanceAfter currency="VND">677920000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-10-d-02" timestamp="2026-10-05T10:12:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-HIST-10-D-02">
+      <amount currency="VND">60300000</amount>
+      <counterparty accountId="TEST-DN-033" bankCode="MOCK-NH05" displayName="Công ty TNHH Bao bì Lam Mộc"/>
+      <description>Thanh toán bao bì hóa đơn LM-1005</description>
+      <balanceAfter currency="VND">617620000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-net-14" timestamp="2026-10-12T09:20:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-014">
+      <amount currency="VND">830000000</amount>
+      <counterparty accountId="TEST-DN-043" bankCode="MOCK-NH05" displayName="Mai Trần Quỳnh Anh"/>
+      <description>Hóa đơn LHĐ-1012</description>
+      <balanceAfter currency="VND">1447620000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-net-15" timestamp="2026-10-12T09:32:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-015">
+      <amount currency="VND">720000000</amount>
+      <counterparty accountId="TEST-DN-044" bankCode="MOCK-NH03" displayName="Công ty TNHH Vật tư Sao Đồi"/>
+      <description>Hóa đơn LHĐ-1013</description>
+      <balanceAfter currency="VND">2167620000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-net-16" timestamp="2026-10-12T10:15:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-016">
+      <amount currency="VND">1230000000</amount>
+      <counterparty accountId="TEST-DN-046" bankCode="MOCK-NH05" displayName="Công ty TNHH Kho vận Cầu Gió"/>
+      <description>Bảng kê cước KV-1012</description>
+      <balanceAfter currency="VND">937620000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-10-d-03" timestamp="2026-10-22T15:55:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-HIST-10-D-03">
+      <amount currency="VND">13880000</amount>
+      <counterparty accountId="TEST-DN-031" bankCode="MOCK-NH03" displayName="Công ty TNHH Giao nhận Bến Cát Trắng"/>
+      <description>Đối soát cước kho GN-1022</description>
+      <balanceAfter currency="VND">923740000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-11-d-01" timestamp="2026-11-04T09:25:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-HIST-11-D-01">
+      <amount currency="VND">157900000</amount>
+      <counterparty accountId="TEST-DN-032" bankCode="MOCK-NH02" displayName="Công ty TNHH Nội thất Gỗ Sương Mai"/>
+      <description>Thanh toán hóa đơn LHĐ-1104</description>
+      <balanceAfter currency="VND">1081640000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-hist-11-d-02" timestamp="2026-11-05T10:12:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-HIST-11-D-02">
+      <amount currency="VND">61550000</amount>
+      <counterparty accountId="TEST-DN-033" bankCode="MOCK-NH05" displayName="Công ty TNHH Bao bì Lam Mộc"/>
+      <description>Thanh toán bao bì hóa đơn LM-1105</description>
+      <balanceAfter currency="VND">1020090000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-01" timestamp="2026-11-11T12:40:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-BG02">
+      <amount currency="VND">8600000</amount>
+      <counterparty accountId="TEST-DN-032" bankCode="MOCK-NH02" displayName="Công ty TNHH Nội thất Gỗ Sương Mai"/>
+      <description>Thanh toán hóa đơn LHĐ-1107</description>
+      <balanceAfter currency="VND">1028690000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-02" timestamp="2026-11-12T09:21:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-107">
+      <amount currency="VND">65570000000</amount>
+      <counterparty accountId="TEST-DN-002" bankCode="MOCK-NH02" displayName="Lê Hoàng Khánh Duy"/>
+      <description>Thanh toán dịch vụ</description>
+      <balanceAfter currency="VND">66598690000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-03" timestamp="2026-11-12T09:42:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-109">
+      <amount currency="VND">30217500000</amount>
+      <counterparty accountId="TEST-DN-003" bankCode="MOCK-NH03" displayName="Phạm An Thu Hà"/>
+      <description>Thanh toán đơn 912</description>
+      <balanceAfter currency="VND">96816190000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-04" timestamp="2026-11-12T10:33:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-111">
+      <amount currency="VND">76432500000</amount>
+      <counterparty accountId="TEST-DN-005" bankCode="MOCK-NH02" displayName="Trần Gia Tuấn Anh"/>
+      <description>Chi theo đối soát</description>
+      <balanceAfter currency="VND">20383690000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-net-21" timestamp="2026-11-12T11:02:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-021">
+      <amount currency="VND">2800000000</amount>
+      <counterparty accountId="TEST-DN-042" bankCode="MOCK-NH04" displayName="Lâm Quốc Thiên An"/>
+      <description>Thanh toán dịch vụ</description>
+      <balanceAfter currency="VND">17583690000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-05" timestamp="2026-11-12T11:07:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-BG05">
+      <amount currency="VND">3450000</amount>
+      <counterparty accountId="TEST-DN-031" bankCode="MOCK-NH03" displayName="Công ty TNHH Giao nhận Bến Cát Trắng"/>
+      <description>Thanh toán hóa đơn giao nhận GN-142</description>
+      <balanceAfter currency="VND">17580240000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-06" timestamp="2026-11-12T14:18:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-BG08">
+      <amount currency="VND">1650000</amount>
+      <counterparty accountId="TEST-DN-032" bankCode="MOCK-NH02" displayName="Công ty TNHH Nội thất Gỗ Sương Mai"/>
+      <description>Thanh toán nhầm hóa đơn LHĐ-1107</description>
+      <balanceAfter currency="VND">17578590000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-07" timestamp="2026-11-12T14:40:00+07:00" direction="IN" status="POSTED" type="REVERSAL" reference="DN-BG09" reversesReference="DN-BG08">
+      <amount currency="VND">1650000</amount>
+      <counterparty accountId="TEST-DN-032" bankCode="MOCK-NH02" displayName="Công ty TNHH Nội thất Gỗ Sương Mai"/>
+      <description>Hoàn khoản thanh toán trùng</description>
+      <balanceAfter currency="VND">17580240000</balanceAfter>
+    </transaction>
+    <transaction id="dn-d-08" timestamp="2026-11-13T16:05:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-BG10">
+      <amount currency="VND">5250000</amount>
+      <counterparty accountId="TEST-DN-031" bankCode="MOCK-NH03" displayName="Công ty TNHH Giao nhận Bến Cát Trắng"/>
+      <description>Thanh toán dịch vụ lưu kho LHĐ-1111</description>
+      <balanceAfter currency="VND">17585490000</balanceAfter>
+    </transaction>
+  </transactions>
+  <balances currency="VND" opening="36500000" closing="17585490000"/>
+</statement>

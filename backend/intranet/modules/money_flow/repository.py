@@ -1,0 +1,184 @@
+from hashlib import sha256
+from uuid import uuid4
+
+from sqlalchemy import case, delete, func, insert, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from . import tables as t
+from .domain import demo_alerts, reconcile, stable_id
+
+
+class PostgresRepository:
+    def __init__(self, engine):
+        self.engine = engine
+
+    def create_case(self, name):
+        item = dict(id=str(uuid4()), name=name)
+        with self.engine.begin() as conn:
+            conn.execute(t.cases.insert().values(item))
+        return item
+
+    @staticmethod
+    def require_case(conn, case_id, lock=False):
+        query = select(t.cases.c.id).where(t.cases.c.id == case_id)
+        if conn.scalar(query.with_for_update() if lock else query) is None:
+            raise LookupError("Không tìm thấy hồ sơ.")
+
+    @staticmethod
+    def account(conn, case_id, identity):
+        bank, code, name = identity
+        record = dict(id=stable_id(case_id, bank, code), case_id=case_id, bank_code=bank,
+                      account_code=code, display_name=name)
+        statement = pg_insert(t.accounts).values(record)
+        conn.execute(statement.on_conflict_do_update(
+            index_elements=[t.accounts.c.id],
+            set_={"display_name": func.coalesce(t.accounts.c.display_name, statement.excluded.display_name)}))
+        return record["id"]
+
+    def import_statement(self, case_id, filename, content, statement):
+        digest = sha256(content).hexdigest()
+        with self.engine.begin() as conn:
+            self.require_case(conn, case_id, lock=True)
+            previous = conn.scalar(select(t.files.c.id).where(t.files.c.case_id == case_id, t.files.c.sha256 == digest))
+            if previous:
+                return dict(id=previous, duplicate=True, entryCount=len(statement["entries"]))
+            file_id = str(uuid4())
+            conn.execute(t.files.insert().values(id=file_id, case_id=case_id, filename=filename,
+                                                sha256=digest, content=content))
+            owner = self.account(conn, case_id, statement["owner"])
+            data = {k: v for k, v in statement.items() if k not in {"owner", "entries"}}
+            conn.execute(t.statements.insert().values(id=file_id, file_id=file_id, account_id=owner, **data))
+            for row in statement["entries"]:
+                identity = row["counter_identity"]
+                normalized = {k: v for k, v in row.items() if k != "counter_identity"}
+                conn.execute(t.entries.insert().values(id=stable_id(file_id, row["source_id"]), statement_id=file_id,
+                    counterparty_id=self.account(conn, case_id, identity) if identity else None, **normalized))
+            self.rebuild_projection(conn, case_id)
+        return dict(id=file_id, duplicate=False, entryCount=len(statement["entries"]))
+
+    @staticmethod
+    def rebuild_projection(conn, case_id):
+        e, s, f = t.entries.c, t.statements.c, t.files.c
+        query = select(e.id, e.reference, e.direction, e.currency, e.amount, e.occurred_at.label("time"),
+                       case((e.direction == "OUT", s.account_id), else_=e.counterparty_id).label("sender"),
+                       case((e.direction == "IN", s.account_id), else_=e.counterparty_id).label("receiver")
+                       ).select_from(t.entries.join(t.statements).join(t.files)).where(f.case_id == case_id, e.kind == "TRANSFER"
+                       ).order_by(e.occurred_at, e.id)
+        entries = [dict(row, case_id=case_id) for row in conn.execute(query).mappings()]
+        transfers, groups = reconcile(entries)
+        for table in (t.alerts, t.transfers, t.groups):
+            conn.execute(delete(table).where(table.c.case_id == case_id))
+        for transfer in transfers:
+            record = {k: v for k, v in transfer.items() if k != "sources"}
+            conn.execute(t.transfers.insert().values(case_id=case_id, **record))
+            conn.execute(insert(t.sources), [dict(transfer_id=transfer["id"], entry_id=i) for i in transfer["sources"]])
+        for credit, candidates in groups:
+            group_id = stable_id(case_id, "reconcile", credit)
+            conn.execute(t.groups.insert().values(id=group_id, case_id=case_id, review_entry_id=credit, status="needs_review"))
+            conn.execute(insert(t.candidates), [dict(group_id=group_id, entry_id=i) for i in candidates])
+        for alert in demo_alerts(case_id, transfers):
+            record = {k: v for k, v in alert.items() if k != "transfers"}
+            conn.execute(t.alerts.insert().values(case_id=case_id, status="NEW", **record))
+            conn.execute(insert(t.alert_transfers), [dict(alert_id=alert["id"], transfer_id=i) for i in alert["transfers"]])
+
+    def graph(self, case_id, start, end, focus, depth, limit, alert_id=None):
+        with self.engine.connect() as conn:
+            self.require_case(conn, case_id)
+            a, x = t.accounts.c, t.transfers.c
+            accounts = {r["id"]: r for r in conn.execute(select(t.accounts).where(a.case_id == case_id)).mappings()}
+            owners = set(conn.scalars(select(t.statements.c.account_id).join(t.files).where(t.files.c.case_id == case_id)))
+            query = select(t.transfers).where(x.case_id == case_id)
+            if alert_id:
+                alert = select(t.alerts.c.id).where(t.alerts.c.case_id == case_id, t.alerts.c.id == alert_id)
+                if conn.scalar(alert) is None:
+                    raise LookupError("Không tìm thấy cảnh báo.")
+                query = query.where(x.id.in_(select(t.alert_transfers.c.transfer_id)
+                                    .where(t.alert_transfers.c.alert_id == alert_id)))
+            if start is not None:
+                query = query.where(x.occurred_at >= start)
+            if end is not None:
+                query = query.where(x.occurred_at < end)
+            rows = list(conn.execute(query.order_by(x.occurred_at, x.id)).mappings())
+            counts = dict(conn.execute(select(t.sources.c.transfer_id, func.count()).join(t.transfers)
+                           .where(x.case_id == case_id).group_by(t.sources.c.transfer_id)).all())
+        if focus:
+            if focus not in accounts:
+                raise LookupError("Không tìm thấy tài khoản trong hồ sơ.")
+            frontier, visited = {focus}, {focus}
+            selected = {}
+            for _ in range(depth):
+                layer = [r for r in rows if r["sender"] in frontier or r["receiver"] in frontier]
+                selected.update((r["id"], r) for r in layer)
+                frontier = {r[key] for r in layer for key in ("sender", "receiver") if r[key]} - visited
+                if not frontier:
+                    break
+                visited.update(frontier)
+            rows = list(selected.values())
+        nodes, edges = {}, []
+        if focus:
+            nodes[focus] = dict(id=focus, label=accounts[focus]["display_name"] or accounts[focus]["account_code"],
+                                accountCode=accounts[focus]["account_code"], coverage="has_statement" if focus in owners else "counterparty_only")
+        for row in rows[:limit]:
+            ends = {}
+            for side in ("sender", "receiver"):
+                account = row[side]
+                node_id = account or f"unknown:{row['id']}:{side}"
+                ends[side] = node_id
+                if account:
+                    detail = accounts[account]
+                    nodes[node_id] = dict(id=node_id, label=detail["display_name"] or detail["account_code"],
+                                          accountCode=detail["account_code"],
+                                          coverage="has_statement" if account in owners else "counterparty_only")
+                else:
+                    nodes[node_id] = dict(id=node_id, label="Chưa xác định", coverage="unresolved")
+            edges.append({"data": dict(id=row["id"], source=ends["sender"], target=ends["receiver"],
+                reference=row["reference"], amountMinor=str(row["amount"]), currency=row["currency"],
+                occurredAt=row["occurred_at"].isoformat(), reconciliationStatus=row["status"],
+                sourceEntryCount=counts[row["id"]])})
+        return dict(elements=dict(nodes=[{"data": item} for item in nodes.values()], edges=edges),
+                    meta=dict(truncated=len(rows) > limit))
+
+    def transfer_detail(self, case_id, transfer_id):
+        with self.engine.connect() as conn:
+            row = conn.execute(select(t.transfers).where(t.transfers.c.id == transfer_id,
+                               t.transfers.c.case_id == case_id)).mappings().one_or_none()
+            if row is None:
+                raise LookupError("Không tìm thấy giao dịch.")
+            lines = conn.execute(select(t.entries, t.files.c.filename, t.files.c.id.label("import_id"))
+                                 .select_from(t.sources.join(t.entries).join(t.statements).join(t.files))
+                                 .where(t.sources.c.transfer_id == transfer_id)).mappings()
+            return dict(id=transfer_id, reference=row["reference"], amountMinor=str(row["amount"]),
+                        currency=row["currency"], occurredAt=row["occurred_at"].isoformat(),
+                        reconciliationStatus=row["status"],
+                        sources=[dict(filename=e["filename"], importId=e["import_id"], sourceId=e["source_id"],
+                                      direction=e["direction"], description=e["description"], timestamp=e["source_timestamp"])
+                                 for e in lines])
+
+    def source_file(self, case_id, import_id):
+        with self.engine.connect() as conn:
+            row = conn.execute(select(t.files.c.filename, t.files.c.content)
+                               .where(t.files.c.id == import_id, t.files.c.case_id == case_id)).one_or_none()
+            if row is None:
+                raise LookupError("Không tìm thấy XML nguồn.")
+            return row
+
+    def alerts(self, case_id, alert_id=None):
+        with self.engine.connect() as conn:
+            self.require_case(conn, case_id)
+            query = select(t.alerts, t.accounts.c.account_code, t.accounts.c.display_name).join(t.accounts).where(t.alerts.c.case_id == case_id)
+            if alert_id:
+                query = query.where(t.alerts.c.id == alert_id)
+            results = []
+            for row in conn.execute(query.order_by(t.alerts.c.window_start, t.alerts.c.id)).mappings():
+                evidence = conn.execute(select(t.transfers.c.id, t.transfers.c.reference)
+                    .join(t.alert_transfers).where(t.alert_transfers.c.alert_id == row["id"])
+                    .order_by(t.transfers.c.occurred_at, t.transfers.c.id)).mappings()
+                results.append(dict(id=row["id"], status=row["status"], ruleId=row["rule_id"],
+                    accountCode=row["account_code"], accountLabel=row["display_name"],
+                    reason="Nhận tiền từ nhiều đối ứng rồi chuyển tiếp nhanh",
+                    windowStart=row["window_start"].isoformat(), windowEnd=row["window_end"].isoformat(),
+                    incomingVnd=str(row["incoming"]), outgoingVnd=str(row["outgoing"]),
+                    counterpartyCount=row["counterparty_count"], evidence=[dict(e) for e in evidence]))
+            if alert_id and not results:
+                raise LookupError("Không tìm thấy cảnh báo.")
+            return results[0] if alert_id else results

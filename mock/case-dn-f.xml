@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<statement id="case-dn-f" schemaVersion="0.1" synthetic="true">
+  <period from="2026-08-01" to="2026-11-14"/>
+  <account id="TEST-DN-041" bankCode="MOCK-NH02" displayName="Nguyễn Phan Bảo Trâm"/>
+  <transactions>
+    <transaction id="dn-f-net-1" timestamp="2026-08-17T08:41:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-001">
+      <amount currency="VND">880000000</amount>
+      <counterparty accountId="TEST-DN-043" bankCode="MOCK-NH05" displayName="Mai Trần Quỳnh Anh"/>
+      <description>Đối soát đợt 2</description>
+      <balanceAfter currency="VND">2080000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-2" timestamp="2026-08-18T13:22:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-002">
+      <amount currency="VND">630000000</amount>
+      <counterparty accountId="TEST-DN-002" bankCode="MOCK-NH02" displayName="Lê Hoàng Khánh Duy"/>
+      <description>Thanh toán đơn hàng</description>
+      <balanceAfter currency="VND">1450000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-26" timestamp="2026-08-19T11:06:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-026">
+      <amount currency="VND">68000000</amount>
+      <counterparty identityStatus="UNRESOLVED" bankCode="MOCK-NH04" maskedAccount="****2718"/>
+      <description>Chuyển khoản đối ứng che số</description>
+      <balanceAfter currency="VND">1518000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-6" timestamp="2026-09-04T10:18:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-006">
+      <amount currency="VND">970000000</amount>
+      <counterparty accountId="TEST-DN-042" bankCode="MOCK-NH04" displayName="Lâm Quốc Thiên An"/>
+      <description>Đối soát chuyển khoản</description>
+      <balanceAfter currency="VND">2488000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-7" timestamp="2026-09-07T16:11:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-007">
+      <amount currency="VND">550000000</amount>
+      <counterparty accountId="TEST-DN-003" bankCode="MOCK-NH03" displayName="Phạm An Thu Hà"/>
+      <description>Thanh toán hàng</description>
+      <balanceAfter currency="VND">1938000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-30" timestamp="2026-09-26T16:08:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-030">
+      <amount currency="VND">93000000</amount>
+      <counterparty identityStatus="UNRESOLVED" bankCode="MOCK-NH04" maskedAccount="****2718"/>
+      <description>Chuyển khoản đối ứng che số</description>
+      <balanceAfter currency="VND">2031000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-12" timestamp="2026-10-08T10:25:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-012">
+      <amount currency="VND">260000000</amount>
+      <counterparty accountId="TEST-DN-003" bankCode="MOCK-NH03" displayName="Phạm An Thu Hà"/>
+      <description>Đối soát ngày 08/10</description>
+      <balanceAfter currency="VND">2291000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-13" timestamp="2026-10-09T17:50:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-013">
+      <amount currency="VND">210000000</amount>
+      <counterparty accountId="TEST-DN-042" bankCode="MOCK-NH04" displayName="Lâm Quốc Thiên An"/>
+      <description>Chuyển khoản</description>
+      <balanceAfter currency="VND">2081000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-32" timestamp="2026-10-10T14:50:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-032">
+      <amount currency="VND">82000000</amount>
+      <counterparty identityStatus="UNRESOLVED" bankCode="MOCK-NH03"/>
+      <description>Thanh toán qua kênh đối tác</description>
+      <balanceAfter currency="VND">1999000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-18" timestamp="2026-11-03T09:40:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-018">
+      <amount currency="VND">1650000000</amount>
+      <counterparty accountId="TEST-DN-045" bankCode="MOCK-NH01" displayName="Vũ Đặng Thành Nhân"/>
+      <description>Thanh toán theo đối soát</description>
+      <balanceAfter currency="VND">3649000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-19" timestamp="2026-11-04T11:15:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-019">
+      <amount currency="VND">1100000000</amount>
+      <counterparty accountId="TEST-DN-001" bankCode="MOCK-NH01" displayName="Nguyễn Hải Minh Châu"/>
+      <description>Chuyển khoản</description>
+      <balanceAfter currency="VND">2549000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-22" timestamp="2026-11-12T12:05:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-022">
+      <amount currency="VND">2450000000</amount>
+      <counterparty accountId="TEST-DN-042" bankCode="MOCK-NH04" displayName="Lâm Quốc Thiên An"/>
+      <description>Điều chuyển theo đối soát</description>
+      <balanceAfter currency="VND">4999000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-f-net-23" timestamp="2026-11-12T15:03:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-023">
+      <amount currency="VND">1550000000</amount>
+      <counterparty accountId="TEST-DN-021" bankCode="MOCK-NH04" displayName="Đỗ Vân Khánh Linh"/>
+      <description>Chuyển khoản</description>
+      <balanceAfter currency="VND">3449000000</balanceAfter>
+    </transaction>
+  </transactions>
+  <balances currency="VND" opening="1200000000" closing="3449000000"/>
+</statement>

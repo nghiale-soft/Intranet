@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="970" height="690" viewBox="0 0 970 690" role="img" aria-labelledby="title">
+<title id="title">Đối ứng chưa xác định · Ca Đà Nẵng giả lập</title><defs>
+ <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#2563a6"/></marker>
+ <marker id="past" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#697b8a"/></marker>
+</defs>
+<rect width="970" height="690" fill="#f8fafc"/>
+<g font-family="Arial, sans-serif" fill="#162b3a">
+<text x="42" y="55" font-size="30" font-weight="bold">Đối ứng chưa xác định · Ca Đà Nẵng giả lập</text>
+<text x="42" y="83" font-size="15" fill="#486072">12 lần quan sát  •  Mỗi hàng có một đầu chưa xác định  •  Giá trị theo triệu đồng</text>
+<line x1="367" x2="679" y1="144" y2="144" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="149" font-size="14" fill="#486072">DN-NET-026</text>
+<text x="197" y="149" font-size="16">? · ****2718</text>
+<text x="698" y="149" font-size="16">F · Bảo Trâm</text>
+<text x="522" y="137" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">19/08 · 68 triệu</text>
+<line x1="367" x2="679" y1="189" y2="189" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="194" font-size="14" fill="#486072">DN-NET-027</text>
+<text x="197" y="194" font-size="16">G · Thiên An</text>
+<text x="698" y="194" font-size="16">? · ****0982</text>
+<text x="522" y="182" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">29/08 · 72 triệu</text>
+<line x1="367" x2="679" y1="234" y2="234" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="239" font-size="14" fill="#486072">DN-NET-028</text>
+<text x="197" y="239" font-size="16">? · Thiếu mã tài khoản</text>
+<text x="698" y="239" font-size="16">B · Khánh Duy</text>
+<text x="522" y="227" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">08/09 · 55 triệu</text>
+<line x1="367" x2="679" y1="279" y2="279" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="284" font-size="14" fill="#486072">DN-NET-029</text>
+<text x="197" y="284" font-size="16">D · Lam Hải Đăng</text>
+<text x="698" y="284" font-size="16">? · Thiếu mã tài khoản</text>
+<text x="522" y="272" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">13/09 · 148 triệu</text>
+<line x1="367" x2="679" y1="324" y2="324" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="329" font-size="14" fill="#486072">DN-NET-030</text>
+<text x="197" y="329" font-size="16">? · ****2718</text>
+<text x="698" y="329" font-size="16">F · Bảo Trâm</text>
+<text x="522" y="317" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">26/09 · 93 triệu</text>
+<line x1="367" x2="679" y1="369" y2="369" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="374" font-size="14" fill="#486072">DN-NET-031</text>
+<text x="197" y="374" font-size="16">? · Thiếu mã tài khoản</text>
+<text x="698" y="374" font-size="16">C · Thu Hà</text>
+<text x="522" y="362" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">07/10 · 130 triệu</text>
+<line x1="367" x2="679" y1="414" y2="414" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="419" font-size="14" fill="#486072">DN-NET-032</text>
+<text x="197" y="419" font-size="16">F · Bảo Trâm</text>
+<text x="698" y="419" font-size="16">? · Thiếu mã tài khoản</text>
+<text x="522" y="407" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">10/10 · 82 triệu</text>
+<line x1="367" x2="679" y1="459" y2="459" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="464" font-size="14" fill="#486072">DN-NET-033</text>
+<text x="197" y="464" font-size="16">? · ****4450</text>
+<text x="698" y="464" font-size="16">E · Tuấn Anh</text>
+<text x="522" y="452" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">14/10 · 65 triệu</text>
+<line x1="367" x2="679" y1="504" y2="504" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="509" font-size="14" fill="#486072">DN-NET-034</text>
+<text x="197" y="509" font-size="16">G · Thiên An</text>
+<text x="698" y="509" font-size="16">? · Thiếu mã tài khoản</text>
+<text x="522" y="497" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">29/10 · 99 triệu</text>
+<line x1="367" x2="679" y1="549" y2="549" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="554" font-size="14" fill="#486072">DN-NET-035</text>
+<text x="197" y="554" font-size="16">? · Thiếu mã tài khoản</text>
+<text x="698" y="554" font-size="16">A · Minh Châu</text>
+<text x="522" y="542" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">05/11 · 117 triệu</text>
+<line x1="367" x2="679" y1="594" y2="594" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="599" font-size="14" fill="#486072">DN-NET-036</text>
+<text x="197" y="599" font-size="16">E · Tuấn Anh</text>
+<text x="698" y="599" font-size="16">? · ****4450</text>
+<text x="522" y="587" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">12/11 · 360 triệu</text>
+<line x1="367" x2="679" y1="639" y2="639" stroke="#2563a6" marker-end="url(#arrow)"/>
+<text x="44" y="644" font-size="14" fill="#486072">DN-NET-037</text>
+<text x="197" y="644" font-size="16">G · Thiên An</text>
+<text x="698" y="644" font-size="16">? · Thiếu mã tài khoản</text>
+<text x="522" y="632" text-anchor="middle" font-size="15" fill="#2563a6" stroke="#f8fafc" stroke-width="5" paint-order="stroke">14/11 · 205 triệu</text>
+</g>
+</svg>

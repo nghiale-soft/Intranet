@@ -1,0 +1,83 @@
+demo:
+  id: case-dn-money-flow
+  name: "Ca Đà Nẵng giả lập · Import, graph và cảnh báo"
+  synthetic: true
+  purpose: "Kịch bản vàng cho demo chức năng 02"
+  input:
+    schema_version: "0.1"
+    files:
+      - case-dn-a.xml
+      - case-dn-b.xml
+      - case-dn-c.xml
+      - case-dn-d.xml
+      - case-dn-e.xml
+      - case-dn-f.xml
+      - case-dn-g.xml
+    expected_statements: 7
+    expected_source_entries: 176
+    expected_accounts_with_identifiers: 20
+    expected_unresolved_counterparties: 12
+  reconciliation:
+    expected_reference_count: 16
+    matched_references:
+      - DN-105
+      - DN-106
+      - DN-107
+      - DN-109
+      - DN-110
+      - DN-111
+      - DN-114
+    one_sided_references:
+      - DN-101
+      - DN-102
+      - DN-103
+      - DN-104
+      - DN-108
+      - DN-112
+      - DN-113
+      - DN-115
+      - DN-116
+    ambiguous_case:
+      description: "Hai khoản ghi Nợ 650 triệu và một khoản ghi Có thiếu tham chiếu"
+      expected_status: NEEDS_REVIEW
+  graph:
+    focus_account: TEST-DN-001
+    period:
+      from: "2026-11-12T00:00:00+07:00"
+      to: "2026-11-14T23:59:59+07:00"
+    expected_accounts_in_date_window_before_depth_filter: 17
+    expected_behavior:
+      - "Hiển thị hướng gửi → nhận."
+      - "Giữ riêng đầu mút UNRESOLVED theo dòng nguồn."
+      - "Hiển thị tài khoản chỉ có giao dịch đối ứng nhưng không suy ra lịch sử ngoài hồ sơ."
+      - "Chọn cạnh để mở mã tham chiếu và dòng XML nguồn."
+  alert:
+    rule_id: demo-rapid-dispersal-v1
+    rule_description: "Trong 60 phút, tài khoản nhận từ ít nhất 3 đối ứng có mã rồi chuyển đi ít nhất 90% tổng tiền vừa nhận. Chỉ tính khoản chuyển VND đủ hai đầu, loại phí, tiền mặt, bút toán hoàn và cặp cần đối chiếu."
+    trigger: "Tính lại sau khi nhập thành công file mới vào hồ sơ."
+    focus_account: TEST-DN-001
+    window:
+      type: sliding
+      duration_minutes: 60
+      from: "2026-11-12T08:06:00+07:00"
+      to: "2026-11-12T09:06:00+07:00"
+    expected:
+      incoming_amount_vnd: 145853750000
+      outgoing_amount_vnd: 138842500000
+      incoming_counterparty_count: 3
+      outgoing_ratio: 0.952
+      evidence_references:
+        - DN-101
+        - DN-102
+        - DN-103
+        - DN-105
+        - DN-106
+      status: NEW
+      assignment: null
+      assignee: null
+  out_of_scope:
+    - "Phân công cảnh báo cho người hoặc Chi nhánh"
+    - "Xác nhận hoặc bác bỏ cảnh báo"
+    - "OCR PDF/ảnh"
+    - "AI"
+    - "Xuất báo cáo NHNN"

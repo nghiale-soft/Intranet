@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<statement id="case-dn-g" schemaVersion="0.1" synthetic="true">
+  <period from="2026-08-01" to="2026-11-14"/>
+  <account id="TEST-DN-042" bankCode="MOCK-NH04" displayName="Lâm Quốc Thiên An"/>
+  <transactions>
+    <transaction id="dn-g-net-3" timestamp="2026-08-22T10:12:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-003">
+      <amount currency="VND">320000000</amount>
+      <counterparty accountId="TEST-DN-002" bankCode="MOCK-NH02" displayName="Lê Hoàng Khánh Duy"/>
+      <description>Chứng từ BX-0822</description>
+      <balanceAfter currency="VND">1520000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-4" timestamp="2026-08-25T16:34:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-004">
+      <amount currency="VND">245000000</amount>
+      <counterparty accountId="TEST-DN-046" bankCode="MOCK-NH05" displayName="Công ty TNHH Kho vận Cầu Gió"/>
+      <description>Chi phí lưu kho</description>
+      <balanceAfter currency="VND">1275000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-27" timestamp="2026-08-29T10:22:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-027">
+      <amount currency="VND">72000000</amount>
+      <counterparty identityStatus="UNRESOLVED" bankCode="MOCK-NH05" maskedAccount="****0982"/>
+      <description>Thanh toán qua kênh đối tác</description>
+      <balanceAfter currency="VND">1203000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-5" timestamp="2026-09-01T09:06:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-005">
+      <amount currency="VND">1480000000</amount>
+      <counterparty accountId="TEST-DN-045" bankCode="MOCK-NH01" displayName="Vũ Đặng Thành Nhân"/>
+      <description>Thanh toán hợp đồng</description>
+      <balanceAfter currency="VND">2683000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-6" timestamp="2026-09-04T10:18:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-006">
+      <amount currency="VND">970000000</amount>
+      <counterparty accountId="TEST-DN-041" bankCode="MOCK-NH02" displayName="Nguyễn Phan Bảo Trâm"/>
+      <description>Đối soát chuyển khoản</description>
+      <balanceAfter currency="VND">1713000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-10" timestamp="2026-09-19T14:07:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-010">
+      <amount currency="VND">480000000</amount>
+      <counterparty accountId="TEST-DN-003" bankCode="MOCK-NH03" displayName="Phạm An Thu Hà"/>
+      <description>Thanh toán theo thỏa thuận</description>
+      <balanceAfter currency="VND">2193000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-11" timestamp="2026-09-23T08:53:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-011">
+      <amount currency="VND">445000000</amount>
+      <counterparty accountId="TEST-DN-022" bankCode="MOCK-NH05" displayName="Ngô Trần Minh Tâm"/>
+      <description>Thanh toán đối ứng</description>
+      <balanceAfter currency="VND">1748000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-13" timestamp="2026-10-09T17:50:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-013">
+      <amount currency="VND">210000000</amount>
+      <counterparty accountId="TEST-DN-041" bankCode="MOCK-NH02" displayName="Nguyễn Phan Bảo Trâm"/>
+      <description>Chuyển khoản</description>
+      <balanceAfter currency="VND">1958000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-17" timestamp="2026-10-20T15:54:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-017">
+      <amount currency="VND">370000000</amount>
+      <counterparty accountId="TEST-DN-045" bankCode="MOCK-NH01" displayName="Vũ Đặng Thành Nhân"/>
+      <description>Chuyển khoản</description>
+      <balanceAfter currency="VND">1588000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-34" timestamp="2026-10-29T17:05:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-034">
+      <amount currency="VND">99000000</amount>
+      <counterparty identityStatus="UNRESOLVED"/>
+      <description>Chuyển khoản thiếu định danh</description>
+      <balanceAfter currency="VND">1489000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-21" timestamp="2026-11-12T11:02:00+07:00" direction="IN" status="POSTED" type="TRANSFER" reference="DN-NET-021">
+      <amount currency="VND">2800000000</amount>
+      <counterparty accountId="TEST-DN-004" bankCode="MOCK-NH01" displayName="Công ty TNHH Dịch vụ Lam Hải Đăng"/>
+      <description>Thanh toán dịch vụ</description>
+      <balanceAfter currency="VND">4289000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-22" timestamp="2026-11-12T12:05:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-022">
+      <amount currency="VND">2450000000</amount>
+      <counterparty accountId="TEST-DN-041" bankCode="MOCK-NH02" displayName="Nguyễn Phan Bảo Trâm"/>
+      <description>Điều chuyển theo đối soát</description>
+      <balanceAfter currency="VND">1839000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-25" timestamp="2026-11-14T10:21:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-025">
+      <amount currency="VND">690000000</amount>
+      <counterparty accountId="TEST-DN-046" bankCode="MOCK-NH05" displayName="Công ty TNHH Kho vận Cầu Gió"/>
+      <description>Thanh toán vận chuyển</description>
+      <balanceAfter currency="VND">1149000000</balanceAfter>
+    </transaction>
+    <transaction id="dn-g-net-37" timestamp="2026-11-14T11:42:00+07:00" direction="OUT" status="POSTED" type="TRANSFER" reference="DN-NET-037">
+      <amount currency="VND">205000000</amount>
+      <counterparty identityStatus="UNRESOLVED"/>
+      <description>Thanh toán thiếu thông tin</description>
+      <balanceAfter currency="VND">944000000</balanceAfter>
+    </transaction>
+  </transactions>
+  <balances currency="VND" opening="1200000000" closing="944000000"/>
+</statement>

@@ -1,0 +1,48 @@
+name: intranet-qltt-demo
+
+x-backend: &backend
+  image: intranet-qltt-backend:demo
+  environment:
+    POSTGRES_HOST: ${POSTGRES_HOST:?Set POSTGRES_HOST in .env}
+    POSTGRES_PORT: ${POSTGRES_PORT:?Set POSTGRES_PORT in .env}
+    POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+    POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+    POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+  secrets:
+    - postgres_password
+
+services:
+  migrate:
+    <<: *backend
+    pull_policy: never
+    command: [alembic, upgrade, head]
+  backend:
+    <<: *backend
+    build:
+      context: ./backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5500/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  frontend:
+    image: intranet-qltt-frontend:demo
+    build:
+      context: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3301}:3000"
+    healthcheck:
+      test: [CMD, node, "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+secrets:
+  postgres_password:
+    file: ${POSTGRES_SECRET_FILE:?Set POSTGRES_SECRET_FILE in .env}
