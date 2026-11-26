@@ -4,9 +4,9 @@
 
 `compose.yaml` chạy Next.js và Flask, với một job Alembic chạy migration trước khi Flask khởi động. PostgreSQL chạy riêng trên máy bàn Windows với `compose.postgres.yaml` và volume bền vững. PostgreSQL lắng nghe trên địa chỉ riêng được cấu hình qua `POSTGRES_BIND_ADDRESS`.
 
-File `.env` đặt cạnh Compose. Dùng `.env.example` làm mẫu nếu thiết lập trên máy mới. `POSTGRES_HOST` và `POSTGRES_PORT` là địa chỉ và cổng Flask dùng để kết nối. Đặt mật khẩu dùng chung của ứng dụng và PostgreSQL ở file được chỉ bởi `POSTGRES_SECRET_FILE`, với quyền truy cập hạn chế. Compose mount file vào container, và Git bỏ qua cả `.env` lẫn `.secrets/`.
+File `.env` đặt cạnh Compose. Dùng `.env.example` làm mẫu nếu thiết lập trên máy mới. `POSTGRES_HOST` và `POSTGRES_PORT` là địa chỉ và cổng Flask dùng để kết nối. `POSTGRES_PASSWORD` là mật khẩu dùng chung của ứng dụng và PostgreSQL. Git bỏ qua file `.env`.
 
-Trên máy Windows sau khi đã đặt file môi trường và secret trong thư mục triển khai:
+Trên máy Windows sau khi đã đặt file `.env` trong thư mục triển khai:
 
 ```powershell
 docker compose --env-file .env -f compose.postgres.yaml up -d --wait

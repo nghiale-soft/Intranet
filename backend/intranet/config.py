@@ -10,13 +10,17 @@ def database_url():
         if not url.startswith("postgresql+psycopg://"):
             raise RuntimeError("DATABASE_URL phải dùng trình điều khiển postgresql+psycopg.")
         return url
-    names = ("POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD_FILE")
+    password = environ.get("POSTGRES_PASSWORD")
+    if not password and environ.get("POSTGRES_PASSWORD_FILE"):
+        secret_path = Path(environ["POSTGRES_PASSWORD_FILE"])
+        if secret_path.is_file():
+            password = secret_path.read_text(encoding="utf-8").strip()
+    names = ("POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_DB", "POSTGRES_USER")
     missing = [name for name in names if not environ.get(name)]
+    if not password:
+        missing.append("POSTGRES_PASSWORD")
     if missing:
         raise RuntimeError("Thiếu cấu hình PostgreSQL: " + ", ".join(missing))
-    password = Path(environ["POSTGRES_PASSWORD_FILE"]).read_text(encoding="utf-8").strip()
-    if not password:
-        raise RuntimeError("File PostgreSQL secret rỗng.")
     return URL.create("postgresql+psycopg", username=environ["POSTGRES_USER"], password=password,
                       host=environ["POSTGRES_HOST"], port=int(environ["POSTGRES_PORT"]),
                       database=environ["POSTGRES_DB"], query={"connect_timeout": "5"})
