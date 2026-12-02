@@ -1,0 +1,149 @@
+{
+  "documents": [
+    {
+      "docType": "PAYMENT_ORDER",
+      "templateBank": "VIETCOMBANK",
+      "voucherNo": "DN-101",
+      "invoiceSign": "VCB-DN",
+      "invoiceNo": "0000101",
+      "issueDate": "2026-11-12T08:06:00+07:00",
+      "debit": {
+        "bankCode": "VCB",
+        "bankName": "Vietcombank - CN Đà Nẵng",
+        "accountCode": "TEST-DN-011",
+        "holderName": "Võ Nguyễn Mai Phương",
+        "address": "Sơn Trà, TP. Đà Nẵng"
+      },
+      "credit": {
+        "bankCode": "VTB",
+        "bankName": "VietinBank - CN Đà Nẵng",
+        "accountCode": "TEST-DN-001",
+        "holderName": "Nguyễn Hải Minh Châu",
+        "address": "Hải Châu, TP. Đà Nẵng",
+        "idNumber": "048190002101"
+      },
+      "amount": 48980000000,
+      "currency": "VND",
+      "amountInWords": "Bốn mươi tám tỷ chín trăm tám mươi triệu đồng chẵn",
+      "feeType": "EXCLUDING",
+      "feeAmount": 5500,
+      "remarks": "Chuyển tiền theo yêu cầu"
+    },
+    {
+      "docType": "PAYMENT_ORDER",
+      "templateBank": "BIDV",
+      "voucherNo": "DN-102",
+      "invoiceSign": "BIDV-DN",
+      "invoiceNo": "0000102",
+      "issueDate": "2026-11-12T08:19:00+07:00",
+      "debit": {
+        "bankCode": "BIDV",
+        "bankName": "BIDV - CN Hải Vân",
+        "accountCode": "TEST-DN-012",
+        "holderName": "Đặng Bình Nhật Nam",
+        "address": "Ngũ Hành Sơn, TP. Đà Nẵng"
+      },
+      "credit": {
+        "bankCode": "VTB",
+        "bankName": "VietinBank - CN Đà Nẵng",
+        "accountCode": "TEST-DN-001",
+        "holderName": "Nguyễn Hải Minh Châu",
+        "address": "Hải Châu, TP. Đà Nẵng",
+        "idNumber": "048190002101"
+      },
+      "amount": 62508750000,
+      "currency": "VND",
+      "amountInWords": "Sáu mươi hai tỷ năm trăm linh tám triệu bảy trăm năm mươi nghìn đồng",
+      "feeType": "EXCLUDING",
+      "feeAmount": 5500,
+      "remarks": "Thanh toán đơn 412"
+    },
+    {
+      "docType": "PAYMENT_ORDER",
+      "templateBank": "AGRIBANK",
+      "voucherNo": "DN-103",
+      "invoiceSign": "AGR-DN",
+      "invoiceNo": "0000103",
+      "issueDate": "2026-11-12T08:32:00+07:00",
+      "debit": {
+        "bankCode": "AGRIBANK",
+        "bankName": "Agribank - CN TP. Đà Nẵng",
+        "accountCode": "TEST-DN-013",
+        "holderName": "Bùi Thanh Hồng Nhung",
+        "address": "Liên Chiểu, TP. Đà Nẵng"
+      },
+      "credit": {
+        "bankCode": "VTB",
+        "bankName": "VietinBank - CN Đà Nẵng",
+        "accountCode": "TEST-DN-001",
+        "holderName": "Nguyễn Hải Minh Châu",
+        "address": "Hải Châu, TP. Đà Nẵng",
+        "idNumber": "048190002101"
+      },
+      "amount": 34365000000,
+      "currency": "VND",
+      "amountInWords": "Ba mươi bốn tỷ ba trăm sáu mươi lăm triệu đồng chẵn",
+      "feeType": "INCLUDING",
+      "feeAmount": 0,
+      "remarks": "Chuyển khoản"
+    },
+    {
+      "docType": "PAYMENT_ORDER",
+      "templateBank": "VIETINBANK",
+      "voucherNo": "DN-105",
+      "invoiceSign": "VTB-DN",
+      "invoiceNo": "0000105",
+      "issueDate": "2026-11-12T09:03:00+07:00",
+      "debit": {
+        "bankCode": "VTB",
+        "bankName": "VietinBank - CN Đà Nẵng",
+        "accountCode": "TEST-DN-001",
+        "holderName": "Nguyễn Hải Minh Châu",
+        "address": "Hải Châu, TP. Đà Nẵng"
+      },
+      "credit": {
+        "bankCode": "BIDV",
+        "bankName": "BIDV - CN Đà Nẵng",
+        "accountCode": "TEST-DN-002",
+        "holderName": "Lê Hoàng Khánh Duy",
+        "address": "Thanh Khê, TP. Đà Nẵng",
+        "idNumber": "048091001234"
+      },
+      "amount": 83937500000,
+      "currency": "VND",
+      "amountInWords": "Tám mươi ba tỷ chín trăm ba mươi bảy triệu năm trăm nghìn đồng",
+      "feeType": "EXCLUDING",
+      "feeAmount": 5500,
+      "remarks": "Chuyển khoản"
+    },
+    {
+      "docType": "PAYMENT_ORDER",
+      "templateBank": "VIETINBANK",
+      "voucherNo": "DN-106",
+      "invoiceSign": "VTB-DN",
+      "invoiceNo": "0000106",
+      "issueDate": "2026-11-12T09:05:00+07:00",
+      "debit": {
+        "bankCode": "VTB",
+        "bankName": "VietinBank - CN Đà Nẵng",
+        "accountCode": "TEST-DN-001",
+        "holderName": "Nguyễn Hải Minh Châu",
+        "address": "Hải Châu, TP. Đà Nẵng"
+      },
+      "credit": {
+        "bankCode": "VCB",
+        "bankName": "Vietcombank - CN Nam Đà Nẵng",
+        "accountCode": "TEST-DN-003",
+        "holderName": "Phạm An Thu Hà",
+        "address": "Cẩm Lệ, TP. Đà Nẵng",
+        "idNumber": "048195005678"
+      },
+      "amount": 54905000000,
+      "currency": "VND",
+      "amountInWords": "Năm mươi bốn tỷ chín trăm linh năm triệu đồng chẵn",
+      "feeType": "EXCLUDING",
+      "feeAmount": 5500,
+      "remarks": "Thanh toán theo thỏa thuận"
+    }
+  ]
+}

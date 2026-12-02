@@ -23,4 +23,4 @@ def database_url():
         raise RuntimeError("Thiếu cấu hình PostgreSQL: " + ", ".join(missing))
     return URL.create("postgresql+psycopg", username=environ["POSTGRES_USER"], password=password,
                       host=environ["POSTGRES_HOST"], port=int(environ["POSTGRES_PORT"]),
-                      database=environ["POSTGRES_DB"], query={"connect_timeout": "5"})
+                      database=environ["POSTGRES_DB"], query={"connect_timeout": "15", "sslmode": "disable"})

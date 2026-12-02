@@ -1,23 +1,55 @@
-name: intranet-qltt-demo
+name: intranet-qltt
 
-x-backend: &backend
-  image: intranet-qltt-backend:demo
-  environment:
-    POSTGRES_HOST: ${POSTGRES_HOST:?Set POSTGRES_HOST in .env}
-    POSTGRES_PORT: ${POSTGRES_PORT:?Set POSTGRES_PORT in .env}
-    POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
-    POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
-    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+x-backend-env: &backend-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+  POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
 
 services:
+  postgres:
+    image: postgres:17.12-bookworm
+    container_name: intranet-qltt-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    ports:
+      - "${POSTGRES_BIND_ADDRESS:-100.68.92.4}:${POSTGRES_PORT:-55433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
   migrate:
-    <<: *backend
-    pull_policy: never
-    command: [alembic, upgrade, head]
-  backend:
-    <<: *backend
+    image: intranet-qltt-backend:demo
     build:
       context: ./backend
+    environment:
+      <<: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: [alembic, upgrade, head]
+
+  backend:
+    image: intranet-qltt-backend:demo
+    container_name: intranet-qltt-backend
+    restart: unless-stopped
+    build:
+      context: ./backend
+    environment:
+      <<: *backend-env
+    volumes:
+      - ./mock:/app/mock:ro
+    ports:
+      - "${BACKEND_BIND_ADDRESS:-100.68.92.4}:${BACKEND_PORT:-5500}:5500"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -26,17 +58,36 @@ services:
       interval: 5s
       timeout: 4s
       retries: 10
+
   frontend:
     image: intranet-qltt-frontend:demo
+    container_name: intranet-qltt-frontend
+    restart: unless-stopped
     build:
       context: ./frontend
+      args:
+        NEXT_PUBLIC_BASE_PATH: ${NEXT_PUBLIC_BASE_PATH:-/intranet}
+    environment:
+      BACKEND_URL: http://backend:5500
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${FRONTEND_PORT:-3301}:3000"
+      - "${FRONTEND_BIND_ADDRESS:-100.68.92.4}:${FRONTEND_PORT:-3301}:3000"
+    networks:
+      - default
+      - common-service-net
     healthcheck:
-      test: [CMD, node, "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      test: [CMD, node, "-e", "fetch('http://127.0.0.1:3000/intranet').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
       interval: 5s
       timeout: 4s
       retries: 10
+
+volumes:
+  postgres_data:
+    external: true
+    name: intranet-qltt-db_postgres_data
+
+networks:
+  common-service-net:
+    external: true

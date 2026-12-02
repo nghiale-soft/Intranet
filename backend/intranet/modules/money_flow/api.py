@@ -1,10 +1,11 @@
 from datetime import datetime
 from io import BytesIO
+from pathlib import Path
 
 from flask import Blueprint, jsonify, request, send_file
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from .application import import_xml
+from .application import import_json, import_pdf, import_xml
 
 
 def time_param(key):
@@ -40,20 +41,81 @@ def create_blueprint(repo):
             raise ValueError("Tên hồ sơ phải từ 1 đến 160 ký tự.")
         return jsonify(repo.create_case(name.strip())), 201
 
+    @bp.post("/cases/demo-seed")
+    def seed_demo_case():
+        from sqlalchemy import text
+        with repo.engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT c.id, c.name FROM analysis_cases c WHERE c.name = 'Ca Đà Nẵng giả lập' AND EXISTS (SELECT 1 FROM import_files f WHERE f.case_id = c.id) ORDER BY c.id DESC LIMIT 1")
+            ).first()
+        if row:
+            return jsonify(id=str(row.id), name=row.name, imported=7), 201
+        mock_dir = Path(__file__).resolve().parents[4] / "mock"
+        files = sorted(mock_dir.glob("case-dn-?.xml"))
+        if not files:
+            raise ValueError("Không tìm thấy dữ liệu mẫu trong thư mục mock/.")
+        case = repo.create_case("Ca Đà Nẵng giả lập")
+        for path in files:
+            import_xml(repo, case["id"], path.name, path.read_bytes())
+        return jsonify(id=case["id"], name=case["name"], imported=len(files)), 201
+
+    @bp.post("/cases/demo-vouchers")
+    def seed_demo_vouchers():
+        from sqlalchemy import text
+        from .voucher_input import parse_voucher_pdf
+        with repo.engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT c.id, c.name, (SELECT count(*) FROM payment_vouchers v WHERE v.case_id = c.id) AS cnt FROM analysis_cases c WHERE c.name = 'Hồ sơ 132 Chứng từ lẻ Big4 (PDF)' ORDER BY c.id DESC LIMIT 1")
+            ).first()
+        if row and row.cnt >= 132:
+            return jsonify(id=str(row.id), name=row.name, imported=int(row.cnt)), 201
+        singles_dir = Path(__file__).resolve().parents[4] / "mock" / "vouchers" / "big4" / "singles"
+        if not singles_dir.is_dir():
+            singles_dir = Path("/app/mock/vouchers/big4/singles")
+        pdf_files = sorted(singles_dir.glob("*.pdf"))
+        if not pdf_files:
+            raise ValueError("Chưa có bộ 132 file PDF lẻ trong mock/vouchers/big4/singles/.")
+        case = repo.create_case("Hồ sơ 132 Chứng từ lẻ Big4 (PDF)")
+        batch = []
+        for p in pdf_files:
+            raw = p.read_bytes()
+            batch.append((p.name, raw, parse_voucher_pdf(raw)))
+        total = repo.import_voucher_files_batch(case["id"], batch)
+        return jsonify(id=case["id"], name=case["name"], imported=total), 201
+
     @bp.post("/cases/<case_id>/imports")
     def upload(case_id):
         file = request.files.get("file")
-        if file is None or not file.filename or not file.filename.lower().endswith(".xml"):
-            raise ValueError("Chọn một file XML.")
+        if file is None or not file.filename:
+            raise ValueError("Chọn một file PDF, JSON hoặc XML.")
+        lower = file.filename.lower()
+        if not (lower.endswith(".xml") or lower.endswith(".pdf") or lower.endswith(".json")):
+            raise ValueError("Chỉ hỗ trợ file chứng từ/sao kê PDF, JSON hoặc XML.")
         filename = file.filename.replace("\\", "/").rsplit("/", 1)[-1][:255]
-        result = import_xml(repo, case_id, filename, file.read())
+        raw = file.read()
+        if lower.endswith(".pdf"):
+            result = import_pdf(repo, case_id, filename, raw)
+        elif lower.endswith(".json"):
+            result = import_json(repo, case_id, filename, raw)
+        else:
+            result = import_xml(repo, case_id, filename, raw)
         return jsonify(result), 200 if result["duplicate"] else 201
+
+    @bp.get("/cases/<case_id>/vouchers")
+    def vouchers(case_id):
+        return jsonify(repo.list_vouchers(case_id))
 
     @bp.get("/cases/<case_id>/imports/<import_id>/source")
     def download(case_id, import_id):
         filename, content = repo.source_file(case_id, import_id)
-        response = send_file(BytesIO(content), mimetype="application/octet-stream", as_attachment=True,
-                             download_name=filename, max_age=0)
+        inline = request.args.get("inline") == "1" and filename.lower().endswith(".pdf")
+        response = send_file(
+            BytesIO(content),
+            mimetype="application/pdf" if inline else "application/octet-stream",
+            as_attachment=not inline,
+            download_name=filename,
+            max_age=0,
+        )
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 

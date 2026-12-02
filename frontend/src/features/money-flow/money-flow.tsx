@@ -1,11 +1,28 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { amountLabel, request, type Alert, type GraphData, type GraphEdge, type Transfer } from "./api";
-import { MoneyGraph } from "./graph";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  amountLabel,
+  apiUrl,
+  request,
+  type Alert,
+  type GraphData,
+  type GraphEdge,
+  type GraphNode,
+  type PaymentVoucher,
+  type Transfer,
+} from "./api";
+import { MoneyGraph, type AggregatedEdge } from "./graph";
 
 const emptyGraph: GraphData = { elements: { nodes: [], edges: [] }, meta: { truncated: false } };
 const statuses = { matched: "Đã đối soát", one_sided: "Quan sát một phía", needs_review: "Cần đối chiếu" };
+const BANK_FILTERS = [
+  { code: "ALL", label: "Tất cả Big 4" },
+  { code: "VTB", label: "VietinBank" },
+  { code: "VCB", label: "Vietcombank" },
+  { code: "BIDV", label: "BIDV" },
+  { code: "AGRIBANK", label: "Agribank" },
+];
 
 function dateBoundary(value: string, followingDay = false) {
   if (!value) return undefined;
@@ -15,15 +32,27 @@ function dateBoundary(value: string, followingDay = false) {
 }
 
 function formatTime(value: string) {
-  return new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(value));
 }
 
 export function MoneyFlow() {
   const [caseId, setCaseId] = useState("");
-  const [caseName, setCaseName] = useState("Ca Đà Nẵng giả lập");
+  const [caseName, setCaseName] = useState("Hồ sơ 132 Chứng từ lẻ Big4 (PDF)");
   const [graph, setGraph] = useState(emptyGraph);
   const [accounts, setAccounts] = useState<GraphData["elements"]["nodes"]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [vouchers, setVouchers] = useState<PaymentVoucher[]>([]);
+  const [selectedVoucher, setSelectedVoucher] = useState<PaymentVoucher | null>(null);
+  const [pdfModal, setPdfModal] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
+  const [bankFilter, setBankFilter] = useState("ALL");
+  const [voucherQuery, setVoucherQuery] = useState("");
+  const [txQuery, setTxQuery] = useState("");
+  const [selectedNode, setSelectedNode] = useState<GraphNode | null>(null);
+  const [selectedEdgeGroup, setSelectedEdgeGroup] = useState<AggregatedEdge | null>(null);
   const [active, setActive] = useState<Alert | null>(null);
   const [detail, setDetail] = useState<Transfer | null>(null);
   const [focus, setFocus] = useState("");
@@ -34,25 +63,68 @@ export function MoneyFlow() {
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"graph" | "alerts" | "transfers" | "vouchers">("graph");
+
+  const nodeById = useMemo(() => {
+    const map = new Map<string, GraphNode>();
+    for (const n of graph.elements.nodes) map.set(n.data.id, n.data);
+    return map;
+  }, [graph.elements.nodes]);
+
+  const alertAccountCodes = useMemo(() => alerts.map((a) => a.accountCode), [alerts]);
+
+  const filteredVouchers = useMemo(() => {
+    const q = voucherQuery.trim().toLowerCase();
+    return vouchers.filter((v) => {
+      if (bankFilter !== "ALL" && v.debitBankCode !== bankFilter) return false;
+      if (!q) return true;
+      return (
+        v.voucherNo.toLowerCase().includes(q) ||
+        (v.debitName ?? "").toLowerCase().includes(q) ||
+        (v.creditName ?? "").toLowerCase().includes(q) ||
+        v.debitAccount.toLowerCase().includes(q) ||
+        v.creditAccount.toLowerCase().includes(q)
+      );
+    });
+  }, [vouchers, bankFilter, voucherQuery]);
+
+  const filteredEdges = useMemo(() => {
+    const q = txQuery.trim().toLowerCase();
+    if (!q) return graph.elements.edges;
+    return graph.elements.edges.filter(({ data }) => {
+      const s = nodeById.get(data.source)?.label ?? "";
+      const t = nodeById.get(data.target)?.label ?? "";
+      return (data.reference ?? "").toLowerCase().includes(q) || s.toLowerCase().includes(q) || t.toLowerCase().includes(q);
+    });
+  }, [graph.elements.edges, nodeById, txQuery]);
 
   async function run(work: () => Promise<void>) {
     setBusy(true);
     setError("");
     setSuccess("");
-    try { await work(); }
-    catch (e) { setError(e instanceof Error ? e.message : "Thao tác thất bại."); }
-    finally { setBusy(false); }
+    try {
+      await work();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Thao tác thất bại.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function loadAll(id: string) {
-    const [data, notices] = await Promise.all([
+    const [data, notices, voucherList] = await Promise.all([
       request<GraphData>(`/cases/${id}/graph`),
       request<Alert[]>(`/cases/${id}/alerts`),
+      request<PaymentVoucher[]>(`/cases/${id}/vouchers`),
     ]);
     setGraph(data);
-    setAccounts(data.elements.nodes.filter(({data}) => data.accountCode));
+    setAccounts(data.elements.nodes.filter(({ data: d }) => d.accountCode));
     setAlerts(notices);
-    setActive(null);
+    setVouchers(voucherList);
+    setSelectedVoucher(voucherList[0] ?? null);
+    setSelectedNode(null);
+    setSelectedEdgeGroup(null);
+    setActive(notices[0] ?? null);
     setDetail(null);
     setFocus("");
     setAppliedFocus("");
@@ -64,13 +136,40 @@ export function MoneyFlow() {
     event.preventDefault();
     void run(async () => {
       const item = await request<{ id: string }>("/cases", {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ name: caseName }),
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: caseName }),
       });
       setCaseId(item.id);
       await loadAll(item.id);
-      setSuccess("Đã tạo hồ sơ.");
+      setSuccess("Đã tạo hồ sơ mới.");
     });
   }
+
+  function seedVouchersDemo() {
+    void run(async () => {
+      const item = await request<{ id: string; imported: number }>("/cases/demo-vouchers", { method: "POST" });
+      setCaseId(item.id);
+      await loadAll(item.id);
+      setTab("graph");
+      setSuccess(`Đã nạp ${item.imported} tờ Ủy nhiệm chi PDF lẻ Big 4 (VietinBank, Vietcombank, BIDV, Agribank).`);
+    });
+  }
+
+  function seedXmlDemo() {
+    void run(async () => {
+      const item = await request<{ id: string; imported: number }>("/cases/demo-seed", { method: "POST" });
+      setCaseId(item.id);
+      await loadAll(item.id);
+      setTab("graph");
+      setSuccess(`Đã nạp ${item.imported} file sao kê XML mẫu.`);
+    });
+  }
+
+  useEffect(() => {
+    seedVouchersDemo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function importFiles(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -110,8 +209,9 @@ export function MoneyFlow() {
       if (end) params.set("to", end);
       setGraph(await request<GraphData>(`/cases/${caseId}/graph?${params}`));
       setAppliedFocus(focus);
+      setSelectedNode(null);
+      setSelectedEdgeGroup(null);
       setDetail(null);
-      setActive(null);
     });
   }
 
@@ -124,8 +224,24 @@ export function MoneyFlow() {
       setFocus("");
       setFrom("");
       setTo("");
+      setSelectedNode(null);
+      setSelectedEdgeGroup(null);
       setDetail(null);
       setActive(notice);
+      setTab("graph");
+    });
+  }
+
+  function showFullNetwork() {
+    if (!caseId) return;
+    void run(async () => {
+      const data = await request<GraphData>(`/cases/${caseId}/graph`);
+      setGraph(data);
+      setAppliedFocus("");
+      setFocus("");
+      setSelectedNode(null);
+      setSelectedEdgeGroup(null);
+      setDetail(null);
     });
   }
 
@@ -134,61 +250,617 @@ export function MoneyFlow() {
     void run(async () => setDetail(await request<Transfer>(`/cases/${caseId}/transfers/${edge.id}`)));
   }
 
+  function openVoucherPdf(v: PaymentVoucher) {
+    const inlineUrl = apiUrl(`/cases/${caseId}/imports/${v.fileId}/source?inline=1`);
+    const downloadUrl = apiUrl(`/cases/${caseId}/imports/${v.fileId}/source`);
+    setPdfModal({ title: `${v.voucherNo} · ${v.debitBankCode} (${v.filename})`, url: inlineUrl, downloadUrl });
+  }
+
+  function openVoucherPdfByRef(ref: string | null) {
+    if (!ref) return;
+    const found = vouchers.find((v) => v.voucherNo === ref);
+    if (found) openVoucherPdf(found);
+  }
+
+  function inspectVoucherByRef(ref: string | null) {
+    if (!ref) return;
+    const found = vouchers.find((v) => v.voucherNo === ref);
+    if (found) {
+      setSelectedVoucher(found);
+      setTab("vouchers");
+    }
+  }
+
+  function exportStrCsv(alert: Alert) {
+    const refs = new Set(alert.evidence.map((e) => e.reference).filter(Boolean));
+    const rows = vouchers.filter((v) => refs.has(v.voucherNo));
+    const header = ["SoCT", "NgayGiaoDich", "NganHangNo", "SoTKNo", "TenNguoiTra", "NganHangCo", "SoTKCo", "TenNguoiHuong", "SoTien", "LoaiTien", "NoiDung"];
+    const csvLines = [
+      header.join(","),
+      ...rows.map((r) =>
+        [
+          r.voucherNo,
+          r.issueDate,
+          r.debitBankCode,
+          r.debitAccount,
+          `"${(r.debitName ?? "").replace(/"/g, '""')}"`,
+          r.creditBankCode,
+          r.creditAccount,
+          `"${(r.creditName ?? "").replace(/"/g, '""')}"`,
+          r.amountMinor,
+          r.currency,
+          `"${(r.remarks ?? "").replace(/"/g, '""')}"`,
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bang-ke-STR-${alert.accountCode}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const nodeStats = useMemo(() => {
+    if (!selectedNode) return null;
+    let inAmt = 0n;
+    let outAmt = 0n;
+    let inCount = 0;
+    let outCount = 0;
+    for (const { data } of graph.elements.edges) {
+      const amt = BigInt(data.amountMinor);
+      if (data.target === selectedNode.id) {
+        inAmt += amt;
+        inCount += 1;
+      }
+      if (data.source === selectedNode.id) {
+        outAmt += amt;
+        outCount += 1;
+      }
+    }
+    const relatedVouchers = selectedNode.accountCode
+      ? vouchers.filter(
+          (v) => v.debitAccount === selectedNode.accountCode || v.creditAccount === selectedNode.accountCode
+        )
+      : [];
+    return { inAmt, outAmt, inCount, outCount, relatedVouchers };
+  }, [selectedNode, graph.elements.edges, vouchers]);
+
   return (
     <main>
-      <header><p className="eyebrow">Intranet QLTT</p><h1>Phân tích dòng tiền</h1><p>Dữ liệu giả lập · XML v0.1</p></header>
-      <section aria-label="Hồ sơ và nhập dữ liệu">
+      <header className="mf-header">
+        <div>
+          <p className="eyebrow">Intranet QLTT · Big 4 Multi-Bank</p>
+          <h1>Phân tích dòng tiền &amp; Bóc tách Chứng từ PDF</h1>
+        </div>
+        <div className="mf-header-actions">
+          <button type="button" disabled={busy} onClick={seedVouchersDemo}>
+            Nạp 132 Chứng từ lẻ Big 4 (PDF)
+          </button>
+          <button type="button" className="btn-secondary" disabled={busy} onClick={seedXmlDemo}>
+            Nạp 7 Sao kê XML
+          </button>
+        </div>
+      </header>
+
+      {caseId && (
+        <div className="kpi-grid" aria-label="Tổng quan hồ sơ">
+          <div className="kpi-card">
+            <span className="kpi-label">Tài khoản Big 4</span>
+            <strong className="kpi-value">{accounts.length}</strong>
+            <span className="kpi-sub">{graph.elements.nodes.length} nút trên sơ đồ</span>
+          </div>
+          <div className="kpi-card">
+            <span className="kpi-label">Chứng từ PDF lẻ đã bóc</span>
+            <strong className="kpi-value">{vouchers.length}</strong>
+            <span className="kpi-sub">Mỗi tờ 1 file PDF riêng biệt</span>
+          </div>
+          <div className="kpi-card">
+            <span className="kpi-label">Giao dịch đối soát</span>
+            <strong className="kpi-value">{graph.elements.edges.length}</strong>
+            <span className="kpi-sub">Click mũi tên xem PDF gốc</span>
+          </div>
+          <div className="kpi-card kpi-alert">
+            <span className="kpi-label">Cảnh báo đáng ngờ</span>
+            <strong className="kpi-value">{alerts.length}</strong>
+            <span className="kpi-sub">
+              {alerts[0] ? `${alerts[0].accountLabel ?? alerts[0].accountCode}` : "Không có cảnh báo"}
+            </span>
+          </div>
+        </div>
+      )}
+
+      <section aria-label="Hồ sơ và nhập dữ liệu" className="upload-panel">
         <form onSubmit={createCase}>
-          <label>Tên hồ sơ<input value={caseName} onChange={(e) => setCaseName(e.target.value)} required maxLength={160} /></label>
-          <button disabled={busy}>Tạo hồ sơ</button>
+          <label>
+            Tên hồ sơ
+            <input value={caseName} onChange={(e) => setCaseName(e.target.value)} required maxLength={160} />
+          </label>
+          <button disabled={busy}>Tạo hồ sơ mới</button>
         </form>
-        {caseId && <form onSubmit={importFiles}>
-          <label>Chọn sao kê<input type="file" name="files" accept=".xml,text/xml,application/xml" multiple required /></label>
-          <button disabled={busy}>Nhập XML</button>
-        </form>}
-        {busy && <p role="status">Đang xử lý…</p>}
-        {success && <p role="status">{success}</p>}
+        {caseId && (
+          <form onSubmit={importFiles}>
+            <label>
+              Tải thêm chứng từ / sao kê (PDF, JSON, XML)
+              <input
+                type="file"
+                name="files"
+                accept=".pdf,.json,.xml,application/pdf,application/json,text/xml,application/xml"
+                multiple
+                required
+              />
+            </label>
+            <button disabled={busy}>Nhập chứng từ</button>
+          </form>
+        )}
+        {busy && <p role="status">Đang xử lý dữ liệu…</p>}
+        {success && <p role="status" className="status-ok">{success}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </section>
-      {caseId && <div className="workspace">
-        <section aria-labelledby="graph-heading">
-          <h2 id="graph-heading">Biểu đồ giao dịch</h2>
-          <form className="filters" onSubmit={filterGraph}>
-            <label>Tài khoản<select value={focus} onChange={e => setFocus(e.target.value)}>
-              <option value="">Tất cả tài khoản</option>
-              {accounts.map(({data}) => <option key={data.id} value={data.id}>{data.label} · {data.accountCode}</option>)}
-            </select></label>
-            <label>Từ ngày<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
-            <label>Đến ngày<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
-            <label>Số chặng<input type="number" min={1} max={8} value={depth} onChange={e => setDepth(e.target.value)} /></label>
-            <button disabled={busy}>Lọc</button>
-          </form>
-          {active && <p>Đang hiển thị các giao dịch làm bằng chứng cho cảnh báo đã chọn.</p>}
-          {graph.meta.truncated && <p className="error">Kết quả đã đạt giới hạn. Hãy thu hẹp phạm vi.</p>}
-          {graph.elements.nodes.length > 0 ? <MoneyGraph graph={graph} focus={appliedFocus} evidence={active?.evidence.map(e => e.id) ?? []} onSelect={openTransfer} />
-            : <p>Chưa có giao dịch theo phạm vi đang xem.</p>}
-          <p className="legend">Xanh đậm: Có sao kê · Xanh xám: Chỉ có đối ứng · Hình thoi: Chưa xác định</p>
-          {graph.elements.edges.length > 0 && <details><summary>Danh sách giao dịch ({graph.elements.edges.length})</summary>
-            <ul>{graph.elements.edges.map(({data}) => <li key={data.id}><button className="link" disabled={busy} onClick={() => openTransfer(data)}>{data.reference ?? data.id} · {amountLabel(data.amountMinor, data.currency)} · {formatTime(data.occurredAt)}</button></li>)}</ul>
-          </details>}
-          {detail && <div className="detail">
-            <h3>{detail.reference ?? "Giao dịch"} · {amountLabel(detail.amountMinor, detail.currency)}</h3>
-            <p>{formatTime(detail.occurredAt)} · {statuses[detail.reconciliationStatus]}</p>
-            <ul>{detail.sources.map(line => <li key={line.sourceId}>
-              <a href={`/api/v1/cases/${caseId}/imports/${line.importId}/source`}>{line.filename}</a>
-              {" · "}{line.sourceId} · {line.direction === "IN" ? "Ghi Có" : "Ghi Nợ"} · {line.description}
-            </li>)}</ul>
-          </div>}
+
+      {caseId && (
+        <div className="edms-tabs" role="tablist" aria-label="4 màn hình nghiệp vụ">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "graph"}
+            className={`edms-tab ${tab === "graph" ? "is-active" : ""}`}
+            onClick={() => setTab("graph")}
+          >
+            1. Biểu đồ mạng lưới ({graph.elements.nodes.length} nút)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "vouchers"}
+            className={`edms-tab ${tab === "vouchers" ? "is-active" : ""}`}
+            onClick={() => setTab("vouchers")}
+          >
+            2. Kho Chứng từ PDF lẻ ({vouchers.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "alerts"}
+            className={`edms-tab ${tab === "alerts" ? "is-active" : ""}`}
+            onClick={() => setTab("alerts")}
+          >
+            3. Cảnh báo &amp; STR ({alerts.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "transfers"}
+            className={`edms-tab ${tab === "transfers" ? "is-active" : ""}`}
+            onClick={() => setTab("transfers")}
+          >
+            4. Tra cứu Giao dịch ({graph.elements.edges.length})
+          </button>
+        </div>
+      )}
+
+      {caseId && tab === "vouchers" && (
+        <section aria-label="Kho Chứng từ Ủy nhiệm chi lẻ đã bóc tách">
+          <div className="vouchers-toolbar">
+            <h2>Kho Chứng từ PDF lẻ Big 4 ({filteredVouchers.length}/{vouchers.length})</h2>
+            <div className="bank-pills">
+              {BANK_FILTERS.map((b) => (
+                <button
+                  key={b.code}
+                  type="button"
+                  className={bankFilter === b.code ? "" : "btn-secondary"}
+                  onClick={() => setBankFilter(b.code)}
+                >
+                  {b.label}
+                </button>
+              ))}
+              <input
+                type="search"
+                placeholder="Tìm mã CT, tên TK, số TK..."
+                value={voucherQuery}
+                onChange={(e) => setVoucherQuery(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {filteredVouchers.length === 0 ? (
+            <p>Không tìm thấy chứng từ nào khớp bộ lọc.</p>
+          ) : (
+            <div className="vouchers-layout">
+              <div className="vouchers-table-wrap vouchers-scroll">
+                <table className="edms-table">
+                  <thead>
+                    <tr>
+                      <th>Số CT</th>
+                      <th>Thời gian</th>
+                      <th>Bên trả tiền (TK Nợ)</th>
+                      <th>Bên thụ hưởng (TK Có)</th>
+                      <th>Số tiền</th>
+                      <th>Chứng từ 1 trang</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredVouchers.map((v) => (
+                      <tr
+                        key={v.id}
+                        className={selectedVoucher?.id === v.id ? "is-selected" : ""}
+                        onClick={() => setSelectedVoucher(v)}
+                      >
+                        <td><strong>{v.voucherNo}</strong></td>
+                        <td>{formatTime(v.issueDate)}</td>
+                        <td>
+                          {v.debitName}
+                          <br />
+                          <small>{v.debitAccount} · {v.debitBankCode}</small>
+                        </td>
+                        <td>
+                          {v.creditName}
+                          <br />
+                          <small>{v.creditAccount} · {v.creditBankCode}</small>
+                        </td>
+                        <td><strong>{amountLabel(v.amountMinor, v.currency)}</strong></td>
+                        <td>
+                          <button
+                            type="button"
+                            className="link"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openVoucherPdf(v);
+                            }}
+                          >
+                            Xem PDF 1 trang
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {selectedVoucher && (
+                <div className="voucher-inspector">
+                  <div className="inspector-head">
+                    <h3>Đối chiếu 3 lớp · {selectedVoucher.voucherNo} ({selectedVoucher.filename})</h3>
+                    <a
+                      href={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source`)}
+                      className="link"
+                    >
+                      Tải file PDF gốc
+                    </a>
+                  </div>
+                  <p>
+                    <strong>Nội dung:</strong> {selectedVoucher.remarks} · <strong>Số tiền bằng chữ:</strong>{" "}
+                    {selectedVoucher.amountInWords}
+                  </p>
+                  <div className="voucher-three-pane">
+                    <div>
+                      <h4>1. Chứng từ PDF gốc (1 trang)</h4>
+                      <iframe
+                        className="pdf-preview-frame"
+                        title={`PDF ${selectedVoucher.voucherNo}`}
+                        src={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source?inline=1`)}
+                      />
+                    </div>
+                    <div>
+                      <h4>2. Raw Text bóc từ PDF (pypdf)</h4>
+                      <pre className="code-box">{selectedVoucher.rawText}</pre>
+                    </div>
+                    <div>
+                      <h4>3. Canonical JSON lưu DB (payment_vouchers)</h4>
+                      <pre className="code-box">{JSON.stringify(selectedVoucher.extractedJson, null, 2)}</pre>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </section>
-        <aside><h2>Cảnh báo demo</h2>{alerts.length === 0 && <p>Chưa có cảnh báo.</p>}
-          {alerts.map(alert => <button className="alert-card" type="button" key={alert.id} disabled={busy}
-            aria-pressed={active?.id === alert.id} onClick={() => openAlert(alert)}>
-            <strong>{alert.accountLabel ?? alert.accountCode}</strong><span>{alert.reason}</span>
-            <span>{amountLabel(alert.incomingVnd, "VND")} vào · {amountLabel(alert.outgoingVnd, "VND")} ra</span>
-          </button>)}
-          {active && <p>{active.evidence.map(line => line.reference ?? line.id).join(" · ")}</p>}
-        </aside>
-      </div>}
+      )}
+
+      {caseId && tab === "alerts" && (
+        <section aria-label="Trung tâm cảnh báo và bảng kê STR">
+          <h2>Trung tâm Cảnh báo Đáng ngờ ({alerts.length})</h2>
+          {alerts.length === 0 ? (
+            <p>Chưa có cảnh báo.</p>
+          ) : (
+            <div className="alerts-grid">
+              {alerts.map((alert) => (
+                <div className="alert-card" key={alert.id} style={{ padding: "16px", borderRadius: "8px", border: "1px solid #ddba91" }}>
+                  <strong>{alert.accountLabel ?? alert.accountCode} ({alert.accountCode})</strong>
+                  <span>{alert.reason}</span>
+                  <span>
+                    {amountLabel(alert.incomingVnd, "VND")} vào · {amountLabel(alert.outgoingVnd, "VND")} ra
+                  </span>
+                  <div className="alert-actions-row">
+                    <button type="button" disabled={busy} onClick={() => openAlert(alert)}>
+                      Soi 5 GD trên biểu đồ
+                    </button>
+                    <button type="button" className="btn-secondary" onClick={() => exportStrCsv(alert)}>
+                      Xuất bảng kê STR (CSV)
+                    </button>
+                  </div>
+                  <div className="alert-evidence-list">
+                    <small>Bằng chứng trực tiếp (bấm để xem tờ PDF gốc):</small>
+                    <div className="bank-pills">
+                      {alert.evidence.map((ev) => (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => openVoucherPdfByRef(ev.reference)}
+                        >
+                          📄 {ev.reference ?? ev.id}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {caseId && tab === "transfers" && (
+        <section aria-label="Tra cứu giao dịch">
+          <div className="vouchers-toolbar">
+            <h2>Tra cứu Giao dịch Đối soát ({filteredEdges.length}/{graph.elements.edges.length})</h2>
+            <input
+              type="search"
+              placeholder="Tìm mã GD, bên chuyển, bên nhận..."
+              value={txQuery}
+              onChange={(e) => setTxQuery(e.target.value)}
+            />
+          </div>
+          {filteredEdges.length === 0 ? (
+            <p>Chưa có giao dịch khớp từ khóa.</p>
+          ) : (
+            <div className="vouchers-table-wrap vouchers-scroll">
+              <table className="edms-table">
+                <thead>
+                  <tr>
+                    <th>Mã GD</th>
+                    <th>Thời gian</th>
+                    <th>Bên chuyển</th>
+                    <th>Bên nhận</th>
+                    <th>Số tiền</th>
+                    <th>Trạng thái</th>
+                    <th>Chứng từ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredEdges.map(({ data }) => (
+                    <tr key={data.id}>
+                      <td><strong>{data.reference ?? data.id}</strong></td>
+                      <td>{formatTime(data.occurredAt)}</td>
+                      <td>{nodeById.get(data.source)?.label ?? data.source}</td>
+                      <td>{nodeById.get(data.target)?.label ?? data.target}</td>
+                      <td><strong>{amountLabel(data.amountMinor, data.currency)}</strong></td>
+                      <td>{statuses[data.reconciliationStatus]}</td>
+                      <td>
+                        <button type="button" className="link" onClick={() => openVoucherPdfByRef(data.reference)}>
+                          Xem PDF
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {caseId && tab === "graph" && (
+        <div className="workspace">
+          <section aria-labelledby="graph-heading">
+            <div className="graph-section-head">
+              <h2 id="graph-heading">Biểu đồ mạng lưới dòng tiền</h2>
+              <div className="graph-mode-btns">
+                <button type="button" className="btn-secondary" disabled={busy} onClick={showFullNetwork}>
+                  Toàn bộ mạng lưới
+                </button>
+                {alerts[0] && (
+                  <button type="button" className="btn-secondary" disabled={busy} onClick={() => openAlert(alerts[0])}>
+                    Chỉ xem 5 GD cảnh báo
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <form className="filters" onSubmit={filterGraph}>
+              <label>
+                Tài khoản
+                <select value={focus} onChange={(e) => setFocus(e.target.value)}>
+                  <option value="">Tất cả tài khoản</option>
+                  {accounts.map(({ data }) => (
+                    <option key={data.id} value={data.id}>
+                      {data.label} · {data.accountCode} {data.bankCode ? `(${data.bankCode})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Từ ngày
+                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              </label>
+              <label>
+                Đến ngày
+                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              </label>
+              <label>
+                Số chặng
+                <input type="number" min={1} max={8} value={depth} onChange={(e) => setDepth(e.target.value)} />
+              </label>
+              <button disabled={busy}>Lọc</button>
+            </form>
+
+            {graph.meta.truncated && <p className="error">Kết quả đã đạt giới hạn. Hãy thu hẹp phạm vi.</p>}
+            {graph.elements.nodes.length > 0 ? (
+              <MoneyGraph
+                graph={graph}
+                focus={appliedFocus}
+                evidence={active?.evidence.map((e) => e.id) ?? []}
+                alertAccountCodes={alertAccountCodes}
+                onSelectNode={(node) => {
+                  setSelectedNode(node);
+                  setSelectedEdgeGroup(null);
+                  setDetail(null);
+                }}
+                onSelectEdgeGroup={(group) => {
+                  setSelectedEdgeGroup(group);
+                  setSelectedNode(null);
+                  setDetail(null);
+                }}
+              />
+            ) : (
+              <p>Chưa có giao dịch theo phạm vi đang xem.</p>
+            )}
+
+            <div className="legend-row">
+              <span><i className="dot dot-vtb" />VietinBank</span>
+              <span><i className="dot dot-vcb" />Vietcombank</span>
+              <span><i className="dot dot-bidv" />BIDV</span>
+              <span><i className="dot dot-agr" />Agribank</span>
+              <span><i className="dot dot-ev" />Bằng chứng cảnh báo</span>
+              <span>· Click Node hoặc Mũi tên để Zoom &amp; xem Chứng từ PDF 1 trang</span>
+            </div>
+          </section>
+
+          <aside className="inspector-panel">
+            {selectedNode && nodeStats ? (
+              <div>
+                <div className="inspector-head">
+                  <h2>Chi tiết Tài khoản</h2>
+                  <button type="button" className="link" onClick={() => setSelectedNode(null)}>Đóng</button>
+                </div>
+                <p><strong>{selectedNode.label}</strong></p>
+                <p className="inspector-meta">
+                  {selectedNode.bankCode ?? "Ngân hàng"} · <code>{selectedNode.accountCode ?? "Chưa xác định"}</code>
+                </p>
+                <div className="inspector-stats">
+                  <div>
+                    <small>Tổng tiền vào ({nodeStats.inCount} GD)</small>
+                    <strong>{amountLabel(nodeStats.inAmt.toString(), "VND")}</strong>
+                  </div>
+                  <div>
+                    <small>Tổng tiền ra ({nodeStats.outCount} GD)</small>
+                    <strong>{amountLabel(nodeStats.outAmt.toString(), "VND")}</strong>
+                  </div>
+                </div>
+                <h3>Chứng từ PDF lẻ liên quan ({nodeStats.relatedVouchers.length})</h3>
+                <ul className="inspector-list">
+                  {nodeStats.relatedVouchers.slice(0, 15).map((v) => (
+                    <li key={v.id}>
+                      <div><strong>{v.voucherNo}</strong> · {amountLabel(v.amountMinor, v.currency)}</div>
+                      <small>{v.debitName} → {v.creditName}</small>
+                      <div className="inspector-actions">
+                        <button type="button" className="link" onClick={() => openVoucherPdf(v)}>Xem PDF 1 trang</button>
+                        <button type="button" className="link" onClick={() => inspectVoucherByRef(v.voucherNo)}>Soi Text/JSON</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : selectedEdgeGroup ? (
+              <div>
+                <div className="inspector-head">
+                  <h2>Chi tiết Luồng chuyển tiền</h2>
+                  <button type="button" className="link" onClick={() => setSelectedEdgeGroup(null)}>Đóng</button>
+                </div>
+                <p>
+                  <strong>{nodeById.get(selectedEdgeGroup.source)?.label ?? selectedEdgeGroup.source}</strong>
+                  <br />→ <strong>{nodeById.get(selectedEdgeGroup.target)?.label ?? selectedEdgeGroup.target}</strong>
+                </p>
+                <p className="inspector-meta">
+                  {selectedEdgeGroup.count} giao dịch · Tổng{" "}
+                  <strong>{amountLabel(selectedEdgeGroup.totalMinor.toString(), selectedEdgeGroup.currency)}</strong>
+                </p>
+                <h3>Danh sách Ủy nhiệm chi ({selectedEdgeGroup.edges.length})</h3>
+                <ul className="inspector-list">
+                  {selectedEdgeGroup.edges.map((e) => (
+                    <li key={e.id}>
+                      <div>
+                        <strong>{e.reference ?? e.id}</strong> · {amountLabel(e.amountMinor, e.currency)}
+                      </div>
+                      <small>{formatTime(e.occurredAt)} · {statuses[e.reconciliationStatus]}</small>
+                      <div className="inspector-actions">
+                        <button type="button" className="link" onClick={() => openVoucherPdfByRef(e.reference)}>
+                          Xem PDF 1 trang
+                        </button>
+                        <button type="button" className="link" onClick={() => inspectVoucherByRef(e.reference)}>
+                          Soi Text/JSON
+                        </button>
+                        <button type="button" className="link" onClick={() => openTransfer(e)}>
+                          File gốc
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {detail && (
+                  <div className="detail">
+                    <h4>File nguồn · {detail.reference}</h4>
+                    <ul>
+                      {detail.sources.map((line) => (
+                        <li key={line.sourceId}>
+                          <a href={apiUrl(`/cases/${caseId}/imports/${line.importId}/source`)}>{line.filename}</a>
+                          {" · "}{line.description}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <h2>Cảnh báo dòng tiền</h2>
+                {alerts.length === 0 && <p>Chưa có cảnh báo.</p>}
+                {alerts.map((alert) => (
+                  <button
+                    className="alert-card"
+                    type="button"
+                    key={alert.id}
+                    disabled={busy}
+                    aria-pressed={active?.id === alert.id}
+                    onClick={() => openAlert(alert)}
+                  >
+                    <strong>{alert.accountLabel ?? alert.accountCode}</strong>
+                    <span>{alert.reason}</span>
+                    <span>
+                      {amountLabel(alert.incomingVnd, "VND")} vào · {amountLabel(alert.outgoingVnd, "VND")} ra
+                    </span>
+                  </button>
+                ))}
+                {active && (
+                  <p className="inspector-meta">
+                    Bằng chứng: <strong>{active.evidence.map((line) => line.reference ?? line.id).join(" · ")}</strong>
+                  </p>
+                )}
+                <p className="inspector-tip">
+                  Mẹo: Click trực tiếp vào bất kỳ <strong>Node tài khoản</strong> hoặc <strong>Mũi tên</strong> trên sơ đồ để zoom vào và mở trực tiếp tờ <strong>Ủy nhiệm chi PDF 1 trang</strong> gốc.
+                </p>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {pdfModal && (
+        <div className="pdf-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setPdfModal(null)}>
+          <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="pdf-modal-head">
+              <strong>{pdfModal.title}</strong>
+              <div className="mf-header-actions">
+                <a href={pdfModal.downloadUrl} className="link">Tải PDF</a>
+                <button type="button" className="btn-secondary" onClick={() => setPdfModal(null)}>Đóng</button>
+              </div>
+            </div>
+            <iframe className="pdf-modal-frame" title={pdfModal.title} src={pdfModal.url} />
+          </div>
+        </div>
+      )}
     </main>
   );
 }

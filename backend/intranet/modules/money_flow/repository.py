@@ -56,6 +56,163 @@ class PostgresRepository:
             self.rebuild_projection(conn, case_id)
         return dict(id=file_id, duplicate=False, entryCount=len(statement["entries"]))
 
+    def import_vouchers(self, case_id, filename, content, voucher_items):
+        digest = sha256(content).hexdigest()
+        with self.engine.begin() as conn:
+            self.require_case(conn, case_id, lock=True)
+            previous = conn.scalar(select(t.files.c.id).where(t.files.c.case_id == case_id, t.files.c.sha256 == digest))
+            if previous:
+                return dict(id=previous, duplicate=True, entryCount=len(voucher_items))
+            file_id = str(uuid4())
+            conn.execute(t.files.insert().values(id=file_id, case_id=case_id, filename=filename,
+                                                sha256=digest, content=content))
+            # Upsert each unique account only once per batch
+            acc_cache: dict[tuple[str, str], str] = {}
+            for item in voucher_items:
+                c = item["canonical"]
+                for side in (c["debit"], c["credit"]):
+                    key = (side["bankCode"], side["accountCode"])
+                    if key not in acc_cache:
+                        acc_cache[key] = self.account(conn, case_id, (side["bankCode"], side["accountCode"], side.get("holderName")))
+
+            stmt_rows, entry_rows, voucher_rows = [], [], []
+            for idx, item in enumerate(voucher_items):
+                c = item["canonical"]
+                when = item["occurredAt"]
+                d, cr = c["debit"], c["credit"]
+                debit_id = acc_cache[(d["bankCode"], d["accountCode"])]
+                credit_id = acc_cache[(cr["bankCode"], cr["accountCode"])]
+                stmt_id = stable_id(file_id, "voucher-stmt", str(idx))
+                entry_id = stable_id(file_id, "voucher-entry", str(idx))
+                voucher_id = stable_id(file_id, "voucher", str(idx))
+                stmt_rows.append(dict(
+                    id=stmt_id, file_id=file_id, account_id=debit_id,
+                    source_id=c["voucherNo"], period_from=when.date(), period_to=when.date(),
+                    currency=c["currency"], opening_balance=None, closing_balance=None,
+                ))
+                entry_rows.append(dict(
+                    id=entry_id, statement_id=stmt_id, source_id=c["voucherNo"],
+                    occurred_at=when, source_timestamp=c["issueDate"],
+                    direction="OUT", kind="TRANSFER", status="POSTED",
+                    amount=int(c["amount"]), currency=c["currency"], balance_after=None,
+                    reference=c["voucherNo"], reversal_reference=None,
+                    description=c.get("remarks"),
+                    counterparty={
+                        "bankCode": cr["bankCode"], "accountId": cr["accountCode"],
+                        "displayName": cr.get("holderName"), "docType": c.get("docType", "PAYMENT_ORDER"),
+                    },
+                    counterparty_id=credit_id,
+                ))
+                voucher_rows.append(dict(
+                    id=voucher_id, case_id=case_id, file_id=file_id, entry_id=entry_id,
+                    doc_type=c.get("docType", "PAYMENT_ORDER"), voucher_no=c["voucherNo"],
+                    issue_date=when,
+                    debit_bank_code=d["bankCode"], debit_bank_name=d.get("bankName"),
+                    debit_account=d["accountCode"], debit_name=d.get("holderName"), debit_address=d.get("address"),
+                    credit_bank_code=cr["bankCode"], credit_bank_name=cr.get("bankName"),
+                    credit_account=cr["accountCode"], credit_name=cr.get("holderName"),
+                    credit_address=cr.get("address"), credit_id_number=cr.get("idNumber"),
+                    amount=int(c["amount"]), currency=c["currency"],
+                    amount_in_words=c.get("amountInWords"),
+                    fee_type=c.get("feeType"), fee_amount=c.get("feeAmount"),
+                    remarks=c.get("remarks"), raw_text=item.get("rawText"), extracted_json=c,
+                ))
+            if stmt_rows:
+                conn.execute(insert(t.statements), stmt_rows)
+                conn.execute(insert(t.entries), entry_rows)
+                conn.execute(insert(t.vouchers), voucher_rows)
+            self.rebuild_projection(conn, case_id)
+        return dict(id=file_id, duplicate=False, entryCount=len(voucher_items))
+
+    def import_voucher_files_batch(self, case_id, file_entries):
+        """Bulk-import multiple individual single-page voucher PDFs in 1 transaction."""
+        with self.engine.begin() as conn:
+            self.require_case(conn, case_id, lock=True)
+            acc_cache: dict[tuple[str, str], str] = {}
+            file_rows, stmt_rows, entry_rows, voucher_rows = [], [], [], []
+            for filename, content, voucher_items in file_entries:
+                digest = sha256(content).hexdigest()
+                file_id = str(uuid4())
+                file_rows.append(dict(id=file_id, case_id=case_id, filename=filename, sha256=digest, content=content))
+                for idx, item in enumerate(voucher_items):
+                    c = item["canonical"]
+                    when = item["occurredAt"]
+                    d, cr = c["debit"], c["credit"]
+                    for side in (d, cr):
+                        key = (side["bankCode"], side["accountCode"])
+                        if key not in acc_cache:
+                            acc_cache[key] = self.account(conn, case_id, (side["bankCode"], side["accountCode"], side.get("holderName")))
+                    debit_id = acc_cache[(d["bankCode"], d["accountCode"])]
+                    credit_id = acc_cache[(cr["bankCode"], cr["accountCode"])]
+                    stmt_id = stable_id(file_id, "voucher-stmt", str(idx))
+                    entry_id = stable_id(file_id, "voucher-entry", str(idx))
+                    voucher_id = stable_id(file_id, "voucher", str(idx))
+                    stmt_rows.append(dict(
+                        id=stmt_id, file_id=file_id, account_id=debit_id,
+                        source_id=c["voucherNo"], period_from=when.date(), period_to=when.date(),
+                        currency=c["currency"], opening_balance=None, closing_balance=None,
+                    ))
+                    entry_rows.append(dict(
+                        id=entry_id, statement_id=stmt_id, source_id=c["voucherNo"],
+                        occurred_at=when, source_timestamp=c["issueDate"],
+                        direction="OUT", kind="TRANSFER", status="POSTED",
+                        amount=int(c["amount"]), currency=c["currency"], balance_after=None,
+                        reference=c["voucherNo"], reversal_reference=None,
+                        description=c.get("remarks"),
+                        counterparty={
+                            "bankCode": cr["bankCode"], "accountId": cr["accountCode"],
+                            "displayName": cr.get("holderName"), "docType": c.get("docType", "PAYMENT_ORDER"),
+                        },
+                        counterparty_id=credit_id,
+                    ))
+                    voucher_rows.append(dict(
+                        id=voucher_id, case_id=case_id, file_id=file_id, entry_id=entry_id,
+                        doc_type=c.get("docType", "PAYMENT_ORDER"), voucher_no=c["voucherNo"],
+                        issue_date=when,
+                        debit_bank_code=d["bankCode"], debit_bank_name=d.get("bankName"),
+                        debit_account=d["accountCode"], debit_name=d.get("holderName"), debit_address=d.get("address"),
+                        credit_bank_code=cr["bankCode"], credit_bank_name=cr.get("bankName"),
+                        credit_account=cr["accountCode"], credit_name=cr.get("holderName"),
+                        credit_address=cr.get("address"), credit_id_number=cr.get("idNumber"),
+                        amount=int(c["amount"]), currency=c["currency"],
+                        amount_in_words=c.get("amountInWords"),
+                        fee_type=c.get("feeType"), fee_amount=c.get("feeAmount"),
+                        remarks=c.get("remarks"), raw_text=item.get("rawText"), extracted_json=c,
+                    ))
+            if file_rows:
+                conn.execute(insert(t.files), file_rows)
+                conn.execute(insert(t.statements), stmt_rows)
+                conn.execute(insert(t.entries), entry_rows)
+                conn.execute(insert(t.vouchers), voucher_rows)
+            self.rebuild_projection(conn, case_id)
+        return len(voucher_rows)
+
+    def list_vouchers(self, case_id):
+        v, f = t.vouchers.c, t.files.c
+        with self.engine.connect() as conn:
+            self.require_case(conn, case_id)
+            rows = conn.execute(
+                select(v, f.filename).select_from(t.vouchers.join(t.files))
+                .where(v.case_id == case_id).order_by(v.issue_date, v.voucher_no)
+            ).mappings()
+            return [
+                dict(
+                    id=r["id"], fileId=r["file_id"], filename=r["filename"],
+                    docType=r["doc_type"], voucherNo=r["voucher_no"],
+                    issueDate=r["issue_date"].isoformat(),
+                    debitBankCode=r["debit_bank_code"], debitBankName=r["debit_bank_name"],
+                    debitAccount=r["debit_account"], debitName=r["debit_name"], debitAddress=r["debit_address"],
+                    creditBankCode=r["credit_bank_code"], creditBankName=r["credit_bank_name"],
+                    creditAccount=r["credit_account"], creditName=r["credit_name"],
+                    creditAddress=r["credit_address"], creditIdNumber=r["credit_id_number"],
+                    amountMinor=str(r["amount"]), currency=r["currency"],
+                    amountInWords=r["amount_in_words"], feeType=r["fee_type"],
+                    feeAmount=str(r["fee_amount"]) if r["fee_amount"] is not None else None,
+                    remarks=r["remarks"], rawText=r["raw_text"], extractedJson=r["extracted_json"],
+                )
+                for r in rows
+            ]
+
     @staticmethod
     def rebuild_projection(conn, case_id):
         e, s, f = t.entries.c, t.statements.c, t.files.c
@@ -68,10 +225,11 @@ class PostgresRepository:
         transfers, groups = reconcile(entries)
         for table in (t.alerts, t.transfers, t.groups):
             conn.execute(delete(table).where(table.c.case_id == case_id))
-        for transfer in transfers:
-            record = {k: v for k, v in transfer.items() if k != "sources"}
-            conn.execute(t.transfers.insert().values(case_id=case_id, **record))
-            conn.execute(insert(t.sources), [dict(transfer_id=transfer["id"], entry_id=i) for i in transfer["sources"]])
+        if transfers:
+            conn.execute(insert(t.transfers), [dict(case_id=case_id, **{k: v for k, v in tr.items() if k != "sources"}) for tr in transfers])
+            src_rows = [dict(transfer_id=tr["id"], entry_id=i) for tr in transfers for i in tr["sources"]]
+            if src_rows:
+                conn.execute(insert(t.sources), src_rows)
         for credit, candidates in groups:
             group_id = stable_id(case_id, "reconcile", credit)
             conn.execute(t.groups.insert().values(id=group_id, case_id=case_id, review_entry_id=credit, status="needs_review"))
@@ -117,7 +275,8 @@ class PostgresRepository:
         nodes, edges = {}, []
         if focus:
             nodes[focus] = dict(id=focus, label=accounts[focus]["display_name"] or accounts[focus]["account_code"],
-                                accountCode=accounts[focus]["account_code"], coverage="has_statement" if focus in owners else "counterparty_only")
+                                accountCode=accounts[focus]["account_code"], bankCode=accounts[focus]["bank_code"],
+                                coverage="has_statement" if focus in owners else "counterparty_only")
         for row in rows[:limit]:
             ends = {}
             for side in ("sender", "receiver"):
@@ -127,10 +286,10 @@ class PostgresRepository:
                 if account:
                     detail = accounts[account]
                     nodes[node_id] = dict(id=node_id, label=detail["display_name"] or detail["account_code"],
-                                          accountCode=detail["account_code"],
+                                          accountCode=detail["account_code"], bankCode=detail["bank_code"],
                                           coverage="has_statement" if account in owners else "counterparty_only")
                 else:
-                    nodes[node_id] = dict(id=node_id, label="Chưa xác định", coverage="unresolved")
+                    nodes[node_id] = dict(id=node_id, label="Chưa xác định", bankCode="UNRESOLVED", coverage="unresolved")
             edges.append({"data": dict(id=row["id"], source=ends["sender"], target=ends["receiver"],
                 reference=row["reference"], amountMinor=str(row["amount"]), currency=row["currency"],
                 occurredAt=row["occurred_at"].isoformat(), reconciliationStatus=row["status"],

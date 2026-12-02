@@ -2,6 +2,7 @@ export type GraphNode = {
   id: string;
   label: string;
   accountCode?: string;
+  bankCode?: string;
   coverage: "has_statement" | "counterparty_only" | "unresolved";
 };
 
@@ -38,8 +39,42 @@ export type Transfer = Omit<GraphEdge, "source" | "target" | "sourceEntryCount">
     description: string | null; timestamp: string }[];
 };
 
+export type PaymentVoucher = {
+  id: string;
+  fileId: string;
+  filename: string;
+  docType: string;
+  voucherNo: string;
+  issueDate: string;
+  debitBankCode: string;
+  debitBankName: string | null;
+  debitAccount: string;
+  debitName: string | null;
+  debitAddress: string | null;
+  creditBankCode: string;
+  creditBankName: string | null;
+  creditAccount: string;
+  creditName: string | null;
+  creditAddress: string | null;
+  creditIdNumber: string | null;
+  amountMinor: string;
+  currency: string;
+  amountInWords: string | null;
+  feeType: string | null;
+  feeAmount: string | null;
+  remarks: string | null;
+  rawText: string | null;
+  extractedJson: Record<string, unknown> | null;
+};
+
+export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+export function apiUrl(path: string): string {
+  return `${BASE_PATH}/api/v1${path}`;
+}
+
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, { ...options, cache: "no-store" });
+  const res = await fetch(apiUrl(path), { ...options, cache: "no-store" });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error ?? `Không gọi được API (HTTP ${res.status}).`);
   if (data === null) throw new Error("API trả dữ liệu không hợp lệ.");
