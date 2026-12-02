@@ -5,7 +5,7 @@ from sqlalchemy import case, delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from . import tables as t
-from .domain import demo_alerts, reconcile, stable_id
+from .domain import build_account_checklist, demo_alerts, reconcile, stable_id
 
 
 class PostgresRepository:
@@ -234,7 +234,13 @@ class PostgresRepository:
             group_id = stable_id(case_id, "reconcile", credit)
             conn.execute(t.groups.insert().values(id=group_id, case_id=case_id, review_entry_id=credit, status="needs_review"))
             conn.execute(insert(t.candidates), [dict(group_id=group_id, entry_id=i) for i in candidates])
-        for alert in demo_alerts(case_id, transfers):
+        acc_rows = conn.execute(
+            select(t.accounts.c.id, t.accounts.c.account_code, t.accounts.c.bank_code)
+            .where(t.accounts.c.case_id == case_id)
+        ).mappings().all()
+        unresolved_ids = {r["id"] for r in acc_rows if not r["account_code"]}
+        bank_by_account = {r["id"]: (r["bank_code"] or "UNRESOLVED") for r in acc_rows}
+        for alert in demo_alerts(case_id, transfers, unresolved_ids=unresolved_ids, bank_by_account=bank_by_account):
             record = {k: v for k, v in alert.items() if k != "transfers"}
             conn.execute(t.alerts.insert().values(case_id=case_id, status="NEW", **record))
             conn.execute(insert(t.alert_transfers), [dict(alert_id=alert["id"], transfer_id=i) for i in alert["transfers"]])
@@ -324,6 +330,26 @@ class PostgresRepository:
     def alerts(self, case_id, alert_id=None):
         with self.engine.connect() as conn:
             self.require_case(conn, case_id)
+            acc_rows = conn.execute(
+                select(t.accounts.c.id, t.accounts.c.account_code, t.accounts.c.bank_code)
+                .where(t.accounts.c.case_id == case_id)
+            ).mappings().all()
+            unresolved_ids = {r["id"] for r in acc_rows if not r["account_code"]}
+            bank_by_account = {r["id"]: (r["bank_code"] or "UNRESOLVED") for r in acc_rows}
+
+            all_transfers = conn.execute(
+                select(
+                    t.transfers.c.id,
+                    t.transfers.c.sender,
+                    t.transfers.c.receiver,
+                    t.transfers.c.amount,
+                    t.transfers.c.currency,
+                    t.transfers.c.occurred_at,
+                    t.transfers.c.reference,
+                    t.transfers.c.status,
+                ).where(t.transfers.c.case_id == case_id)
+            ).mappings().all()
+
             query = select(t.alerts, t.accounts.c.account_code, t.accounts.c.display_name).join(t.accounts).where(t.alerts.c.case_id == case_id)
             if alert_id:
                 query = query.where(t.alerts.c.id == alert_id)
@@ -332,12 +358,53 @@ class PostgresRepository:
                 evidence = conn.execute(select(t.transfers.c.id, t.transfers.c.reference)
                     .join(t.alert_transfers).where(t.alert_transfers.c.alert_id == row["id"])
                     .order_by(t.transfers.c.occurred_at, t.transfers.c.id)).mappings()
-                results.append(dict(id=row["id"], status=row["status"], ruleId=row["rule_id"],
-                    accountCode=row["account_code"], accountLabel=row["display_name"],
-                    reason="Nhận tiền từ nhiều đối ứng rồi chuyển tiếp nhanh",
-                    windowStart=row["window_start"].isoformat(), windowEnd=row["window_end"].isoformat(),
-                    incomingVnd=str(row["incoming"]), outgoingVnd=str(row["outgoing"]),
-                    counterpartyCount=row["counterparty_count"], evidence=[dict(e) for e in evidence]))
+                acc_id = row["account_id"]
+                inc = [dict(tr) for tr in all_transfers if tr["receiver"] == acc_id]
+                out = [dict(tr) for tr in all_transfers if tr["sender"] == acc_id]
+                checklist = build_account_checklist(
+                    acc_id,
+                    inc,
+                    out,
+                    rapid_match=(row["rule_id"] == "demo-rapid-dispersal-v1"),
+                    unresolved_ids=unresolved_ids,
+                    bank_by_account=bank_by_account,
+                )
+                matched = [c for c in checklist if c["passed"]]
+                risk_score = sum(c["weight"] for c in matched)
+                max_score = sum(c["weight"] for c in checklist)
+                severity = "HIGH" if len(matched) >= 4 or risk_score >= 70 else "MEDIUM"
+                reason_text = (
+                    "Nhận tiền từ nhiều đối ứng rồi chuyển tiếp nhanh"
+                    if row["rule_id"] == "demo-rapid-dispersal-v1"
+                    else f"Đạt {len(matched)}/{len(checklist)} tiêu chí kiểm tra gian lận (giá trị lớn / đa ngân hàng)"
+                )
+                summary_text = (
+                    f"Tài khoản {row['display_name'] or row['account_code']} dương tính {len(matched)}/{len(checklist)} tiêu chí "
+                    f"({risk_score}/{max_score} điểm rủi ro): "
+                    + "; ".join(c["title"] for c in matched)
+                    + "."
+                )
+                results.append(dict(
+                    id=row["id"],
+                    status=row["status"],
+                    ruleId=row["rule_id"],
+                    accountCode=row["account_code"],
+                    accountLabel=row["display_name"],
+                    reason=reason_text,
+                    summary=summary_text,
+                    severity=severity,
+                    riskScore=risk_score,
+                    maxScore=max_score,
+                    matchedCount=len(matched),
+                    totalRules=len(checklist),
+                    checklist=checklist,
+                    windowStart=row["window_start"].isoformat(),
+                    windowEnd=row["window_end"].isoformat(),
+                    incomingVnd=str(row["incoming"]),
+                    outgoingVnd=str(row["outgoing"]),
+                    counterpartyCount=row["counterparty_count"],
+                    evidence=[dict(e) for e in evidence],
+                ))
             if alert_id and not results:
                 raise LookupError("Không tìm thấy cảnh báo.")
             return results[0] if alert_id else results

@@ -690,43 +690,110 @@ export function MoneyFlow() {
 
       {caseId && tab === "alerts" && (
         <section aria-label="Trung tâm cảnh báo và bảng kê STR">
-          <h2>Trung tâm Cảnh báo Đáng ngờ ({alerts.length})</h2>
+          <div className="card-head" style={{ marginBottom: 12 }}>
+            <div>
+              <h2 style={{ margin: 0 }}>Trung tâm Cảnh báo Đáng ngờ ({alerts.length})</h2>
+              <p className="muted-text" style={{ margin: "2px 0 0" }}>
+                Hệ thống tự động chấm điểm theo 6 tiêu chí Luật PCRT 2022 &amp; Thông tư 09/2023/TT-NHNN. Click từng cảnh báo để kiểm tra chi tiết checklist.
+              </p>
+            </div>
+          </div>
           {alerts.length === 0 ? (
             <p>Chưa có cảnh báo.</p>
           ) : (
-            <div className="alerts-grid">
-              {alerts.map((alert) => (
-                <div className="alert-card" key={alert.id} style={{ padding: "16px", borderRadius: "8px", border: "1px solid #ddba91" }}>
-                  <strong>{alert.accountLabel ?? alert.accountCode} ({alert.accountCode})</strong>
-                  <span>{alert.reason}</span>
-                  <span>
-                    {amountLabel(alert.incomingVnd, "VND")} vào · {amountLabel(alert.outgoingVnd, "VND")} ra
-                  </span>
-                  <div className="alert-actions-row">
-                    <button type="button" disabled={busy} onClick={() => openAlert(alert)}>
-                      Kiểm tra 5 GD trên biểu đồ
+            <div className="alerts-split">
+              <div className="alerts-list-col">
+                {alerts.map((alert) => {
+                  const isSelected = (active?.id ?? alerts[0]?.id) === alert.id;
+                  return (
+                    <button
+                      type="button"
+                      key={alert.id}
+                      className={`alert-card alert-list-item ${isSelected ? "is-selected" : ""}`}
+                      onClick={() => setActive(alert)}
+                    >
+                      <div className="alert-item-head">
+                        <strong>{alert.accountLabel ?? alert.accountCode}</strong>
+                        <span className={alert.severity === "HIGH" ? "badge-danger" : "badge-warn"}>
+                          {alert.matchedCount ?? 1}/{alert.totalRules ?? 6} tiêu chí
+                        </span>
+                      </div>
+                      <small style={{ color: "var(--text-muted)" }}>{alert.accountCode}</small>
+                      <span>{alert.reason}</span>
+                      <span>
+                        {amountLabel(alert.incomingVnd, "VND")} vào · {amountLabel(alert.outgoingVnd, "VND")} ra
+                      </span>
                     </button>
-                    <button type="button" className="btn-secondary" onClick={() => exportStrCsv(alert)}>
-                      Xuất bảng kê STR (CSV)
-                    </button>
-                  </div>
-                  <div className="alert-evidence-list">
-                    <small>Bằng chứng trực tiếp (bấm để xem tờ PDF gốc):</small>
-                    <div className="bank-pills">
-                      {alert.evidence.map((ev) => (
-                        <button
-                          key={ev.id}
-                          type="button"
-                          className="btn-secondary"
-                          onClick={() => openVoucherPdfByRef(ev.reference)}
-                        >
-                          📄 {ev.reference ?? ev.id}
+                  );
+                })}
+              </div>
+
+              {(() => {
+                const current = active ?? alerts[0];
+                if (!current) return null;
+                return (
+                  <div className="alert-detail-col">
+                    <div className="alert-detail-head">
+                      <div>
+                        <div className="alert-item-head">
+                          <h3 style={{ margin: 0 }}>{current.accountLabel ?? current.accountCode}</h3>
+                          <span className={current.severity === "HIGH" ? "badge-danger" : "badge-warn"}>
+                            {current.severity === "HIGH" ? "Rủi ro cao" : "Cần kiểm tra"} · {current.riskScore ?? 0}/{current.maxScore ?? 120} điểm
+                          </span>
+                        </div>
+                        <small style={{ color: "var(--text-muted)" }}>
+                          Số TK: <code>{current.accountCode}</code> · Dương tính {current.matchedCount ?? 1}/{current.totalRules ?? 6} tiêu chí kiểm tra
+                        </small>
+                      </div>
+                      <div className="alert-actions-row">
+                        <button type="button" disabled={busy} onClick={() => openAlert(current)}>
+                          Kiểm tra {current.evidence.length} GD trên biểu đồ
                         </button>
+                        <button type="button" className="btn-secondary" onClick={() => exportStrCsv(current)}>
+                          Xuất bảng kê STR (CSV)
+                        </button>
+                      </div>
+                    </div>
+
+                    {current.summary && <p className="alert-summary-box">{current.summary}</p>}
+
+                    <h4>Checklist Đối chiếu Tiêu chí Gian lận &amp; Rửa tiền</h4>
+                    <div className="checklist-grid">
+                      {(current.checklist ?? []).map((item) => (
+                        <div key={item.code} className={`checklist-row ${item.passed ? "is-positive" : "is-negative"}`}>
+                          <div className="checklist-status">
+                            {item.passed ? "✅ Dương tính" : "⬜ Âm tính"}
+                            <small>+{item.weight}đ</small>
+                          </div>
+                          <div className="checklist-body">
+                            <div className="checklist-title">
+                              <strong>{item.title}</strong>
+                              <span className="checklist-law">{item.legalRef}</span>
+                            </div>
+                            <p>{item.detail}</p>
+                          </div>
+                        </div>
                       ))}
                     </div>
+
+                    <div className="alert-evidence-list" style={{ marginTop: 14 }}>
+                      <small>Chứng từ bằng chứng ({current.evidence.length} tờ — bấm để xem PDF gốc):</small>
+                      <div className="bank-pills" style={{ marginTop: 6 }}>
+                        {current.evidence.map((ev) => (
+                          <button
+                            key={ev.id}
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() => openVoucherPdfByRef(ev.reference)}
+                          >
+                            📄 {ev.reference ?? ev.id}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })()}
             </div>
           )}
         </section>

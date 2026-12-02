@@ -23,9 +23,25 @@ export type GraphData = {
   meta: { truncated: boolean };
 };
 
+export type ChecklistItem = {
+  code: string;
+  title: string;
+  legalRef: string;
+  weight: number;
+  passed: boolean;
+  detail: string;
+};
+
 export type Alert = {
   id: string;
   reason: string;
+  summary?: string;
+  severity?: "HIGH" | "MEDIUM";
+  riskScore?: number;
+  maxScore?: number;
+  matchedCount?: number;
+  totalRules?: number;
+  checklist?: ChecklistItem[];
   status: string;
   accountCode: string;
   accountLabel: string | null;
