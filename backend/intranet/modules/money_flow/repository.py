@@ -401,5 +401,5 @@ class PostgresRepository:
             if not extra_rows:
                 return 0
             conn.execute(t.files.delete().where(t.files.c.id.in_(extra_rows)))
-            rebuild_projection(conn, case_id)
+            self.rebuild_projection(conn, case_id)
             return len(extra_rows)
