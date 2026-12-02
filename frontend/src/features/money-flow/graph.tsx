@@ -364,7 +364,7 @@ export function MoneyGraph({
           hood.addClass("highlighted");
         });
         onNodeRef.current(nodeData);
-        wrapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        ensureGraphInView();
         setTimeout(() => {
           cy.resize();
           cy.stop();
@@ -381,7 +381,7 @@ export function MoneyGraph({
         cy.elements().not(pair).addClass("dimmed");
         pair.addClass("highlighted");
       });
-      wrapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      ensureGraphInView();
       cy.stop();
       cy.animate({ fit: { eles: pair, padding: 90 } }, { duration: 240 });
       onEdgeRef.current(edge.data() as AggregatedEdge);
@@ -405,6 +405,15 @@ export function MoneyGraph({
     };
   }, [graph, focus, evidenceKey, alertKey, layoutMode]);
 
+  function ensureGraphInView() {
+    const el = wrapRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.top < 68 || rect.bottom > window.innerHeight - 12) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
   function zoomBy(factor: number) {
     const cy = ref.current;
     if (!cy) return;
@@ -416,7 +425,12 @@ export function MoneyGraph({
     const cy = ref.current;
     if (!cy) return;
     cy.elements().removeClass("highlighted dimmed");
-    cy.fit(undefined, 44);
+    ensureGraphInView();
+    setTimeout(() => {
+      cy.resize();
+      cy.stop();
+      cy.fit(undefined, 54);
+    }, 60);
   }
 
   function toggleFullscreen() {
