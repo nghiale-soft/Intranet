@@ -109,7 +109,7 @@ def _extract_unc_fields(raw_text: str) -> tuple[dict, dict]:
         return cut.strip("._| ")
 
     fields = {
-        "voucher_no": _clean_code(find_on_lines(r"(?:So\s*\((?:No\.?|Ref)\)|So/No|So chung tu[^:]*):\s*([^\s|\n]+)")),
+        "voucher_no": _clean_code(find_on_lines(r"(?:[S5][o06]\s*/?\s*(?:\(?(?:No\.?|Ref)\)?)|So chung tu[^:]*):\s*([^\s|\n]+)")),
         "issue_date": date_val,
         "debit_name": _clean_holder(find_on_lines(r"(?:Nguoi/Don vi tra tien[^:]*|TEN TK GHI NO[^:]*|Ten tai khoan trich no[^:]*|Khach hang tra tien[^:]*):\s*([^\n|]+)")),
         "debit_account": _clean_code(find_on_lines(r"(?:So TK ghi No[^:]*|SO TK GHI NO[^:]*|So tai khoan trich no[^:]*|So tai khoan tra tien[^:]*):\s*([^\s|\n]+)")),
