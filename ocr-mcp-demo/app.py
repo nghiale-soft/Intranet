@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 from os import environ
 import re
+import unicodedata
 from uuid import uuid4
 
 from flask import Flask, jsonify, request
@@ -48,23 +49,63 @@ def _run_tesseract(filename: str, content: bytes) -> tuple[int, str]:
     return len(images), "\n\n".join(pages_text)
 
 
+def _fold_vi(value: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", value.replace("đ", "d").replace("Đ", "D"))
+    return "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+
+
 def _extract_unc_fields(raw_text: str) -> tuple[dict, dict]:
-    def find(pattern: str) -> str | None:
-        m = re.search(pattern, raw_text, re.IGNORECASE | re.MULTILINE)
-        return m.group(1).strip() if m else None
+    # Fold diacritics line-by-line so OCR diacritic errors on labels never break field extraction,
+    # while slicing values from the original line to preserve Vietnamese accents in names/remarks.
+    orig_lines = raw_text.splitlines()
+    fold_lines = [_fold_vi(line) for line in orig_lines]
+
+    def find_on_lines(label_re: str) -> str | None:
+        rx = re.compile(label_re, re.IGNORECASE)
+        for orig, fold in zip(orig_lines, fold_lines):
+            m = rx.search(fold)
+            if m:
+                start, end = m.span(1)
+                return orig[start:end].strip() if len(orig) >= end else m.group(1).strip()
+        return None
+
+    def find_all_folded(label_re: str) -> list[str]:
+        rx = re.compile(label_re, re.IGNORECASE)
+        hits = []
+        for orig, fold in zip(orig_lines, fold_lines):
+            m = rx.search(fold)
+            if m:
+                start, end = m.span(1)
+                hits.append(orig[start:end].strip() if len(orig) >= end else m.group(1).strip())
+        return hits
+
+    date_val = None
+    for fold in fold_lines:
+        dm = re.search(r"(\d{4}-\d{2}-\d{2})[T7](\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2})", fold)
+        if dm:
+            date_val = f"{dm.group(1)}T{dm.group(2)}"
+            break
+
+    with_banks = find_all_folded(r"Tai Ngan hang\s*\(With bank\):\s*([^\n]+)")
+    d_bank = find_on_lines(r"(?:TAI NH NO[^:]*|Tai Ngan hang trich no[^:]*|Tai Agribank):\s*([^\n]+)") or (
+        with_banks[0] if len(with_banks) >= 1 else None
+    )
+    c_bank = find_on_lines(r"(?:TAI NH CO[^:]*|Tai Ngan hang huong[^:]*|Tai ngan hang\s*\(At bank\)):\s*([^\n]+)") or (
+        with_banks[1] if len(with_banks) >= 2 else None
+    )
 
     fields = {
-        "voucher_no": find(r"(?:Số\s*\(No\.?\)|Số/No|Số chứng từ[^:]*):\s*([^\s|\n]+)"),
-        "issue_date": find(r"(?:Ngày\s*\(Date\)|Ngày/Date|Ngày lập[^:]*):\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2})"),
-        "debit_name": find(r"(?:Người/Đơn vị trả tiền[^:]*|TÊN TK GHI NỢ[^:]*|Tên tài khoản trích nợ[^:]*|Khách hàng trả tiền[^:]*):\s*([^\n|]+)"),
-        "debit_account": find(r"(?:Số TK ghi Nợ[^:]*|SỐ TK GHI NỢ[^:]*|Số tài khoản trích nợ[^:]*|Số tài khoản trả tiền[^:]*):\s*([^\s|\n]+)"),
-        "debit_bank": find(r"(?:TẠI NH NỢ[^:]*|Tại Ngân hàng trích nợ[^:]*|Tại Agribank):\s*([^\n]+)"),
-        "credit_name": find(r"(?:Người/Đơn vị hưởng[^:]*|TÊN TK GHI CÓ[^:]*|Người hưởng/Beneficiary|Khách hàng thụ hưởng[^:]*):\s*([^\n|]+)"),
-        "credit_account": find(r"(?:Số TK ghi Có[^:]*|SỐ TK GHI CÓ[^:]*|Số tài khoản/Ben's A/C No|Số tài khoản nhận[^:]*):\s*([^\s|\n]+)"),
-        "credit_bank": find(r"(?:TẠI NH CÓ[^:]*|Tại Ngân hàng hưởng[^:]*|Tại ngân hàng\s*\(At bank\)|Tại Ngân hàng\s*\(With bank\)):\s*([^\n]+)"),
-        "amount": find(r"(?:Số tiền bằng số[^:]*|BẰNG SỐ[^:]*):\s*([\d.,]+)"),
-        "amount_in_words": find(r"(?:Số tiền bằng chữ[^:]*|BẰNG CHỮ[^:]*):\s*([^\n]+)"),
-        "remarks": find(r"(?:Nội dung[^:]*|NỘI DUNG[^:]*):\s*([^\n]+)"),
+        "voucher_no": find_on_lines(r"(?:So\s*\(No\.?\)|So/No|So chung tu[^:]*):\s*([^\s|\n]+)"),
+        "issue_date": date_val,
+        "debit_name": find_on_lines(r"(?:Nguoi/Don vi tra tien[^:]*|TEN TK GHI NO[^:]*|Ten tai khoan trich no[^:]*|Khach hang tra tien[^:]*):\s*([^\n|]+)"),
+        "debit_account": find_on_lines(r"(?:So TK ghi No[^:]*|SO TK GHI NO[^:]*|So tai khoan trich no[^:]*|So tai khoan tra tien[^:]*):\s*([^\s|\n]+)"),
+        "debit_bank": d_bank,
+        "credit_name": find_on_lines(r"(?:Nguoi/Don vi huong[^:]*|TEN TK GHI CO[^:]*|Nguoi huong/Beneficiary|Khach hang thu huong[^:]*):\s*([^\n|]+)"),
+        "credit_account": find_on_lines(r"(?:So TK ghi Co[^:]*|SO TK GHI CO[^:]*|So tai khoan/Ben's A/C No|So tai khoan nhan[^:]*):\s*([^\s|\n]+)"),
+        "credit_bank": c_bank,
+        "amount": find_on_lines(r"(?:So tien bang so[^:]*|BANG SO[^:]*):\s*([\d.,]+)"),
+        "amount_in_words": find_on_lines(r"(?:So tien bang chu[^:]*|BANG CHU[^:]*):\s*([^\n]+)"),
+        "remarks": find_on_lines(r"(?:Noi dung[^:]*|NOI DUNG[^:]*):\s*([^\n]+)"),
     }
     flags = {k: ("MISSING" if not v else "OK") for k, v in fields.items()}
     return fields, flags
