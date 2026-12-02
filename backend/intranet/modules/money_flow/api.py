@@ -81,19 +81,24 @@ def create_blueprint(repo):
     def seed_demo_vouchers():
         from sqlalchemy import text
         from .voucher_input import parse_voucher_pdf
-        with repo.engine.connect() as conn:
-            row = conn.execute(
-                text("SELECT c.id, c.name, (SELECT count(*) FROM payment_vouchers v WHERE v.case_id = c.id) AS cnt FROM analysis_cases c WHERE c.name = 'Hồ sơ 132 Chứng từ lẻ Big4 (PDF)' ORDER BY c.id DESC LIMIT 1")
-            ).first()
-        if row and row.cnt >= 132:
-            return jsonify(id=str(row.id), name=row.name, imported=int(row.cnt)), 201
         singles_dir = Path(__file__).resolve().parents[4] / "mock" / "vouchers" / "big4" / "singles"
         if not singles_dir.is_dir():
             singles_dir = Path("/app/mock/vouchers/big4/singles")
         pdf_files = sorted(singles_dir.glob("*.pdf"))
         if not pdf_files:
-            raise ValueError("Chưa có bộ 132 file PDF lẻ trong mock/vouchers/big4/singles/.")
-        case = repo.create_case("Hồ sơ 132 Chứng từ lẻ Big4 (PDF)")
+            raise ValueError("Chưa có bộ file PDF lẻ trong mock/vouchers/big4/singles/.")
+        case_title = f"Hồ sơ {len(pdf_files)} Chứng từ Big 4 (5 Lưới)"
+        with repo.engine.connect() as conn:
+            row = conn.execute(
+                text(
+                    "SELECT c.id, c.name, (SELECT count(*) FROM payment_vouchers v WHERE v.case_id = c.id) AS cnt "
+                    "FROM analysis_cases c WHERE c.name = :title ORDER BY c.id DESC LIMIT 1"
+                ),
+                {"title": case_title},
+            ).first()
+        if row and row.cnt >= len(pdf_files):
+            return jsonify(id=str(row.id), name=row.name, imported=int(row.cnt)), 201
+        case = repo.create_case(case_title)
         batch = []
         for p in pdf_files:
             raw = p.read_bytes()
@@ -259,8 +264,40 @@ def create_blueprint(repo):
         depth, limit = int(request.args.get("depth", "3")), int(request.args.get("limit", "300"))
         if not 1 <= depth <= 8 or not 1 <= limit <= 1000:
             raise ValueError("Số chặng từ 1 đến 8. Giới hạn cạnh từ 1 đến 1000.")
-        return jsonify(repo.graph(case_id, start, end, request.args.get("focus"), depth, limit,
-                                  request.args.get("alertId")))
+        net_raw = (request.args.get("networkAccounts") or "").strip()
+        acc_ids = [s.strip() for s in net_raw.split(",") if s.strip()] if net_raw else None
+        min_amt_raw = request.args.get("minAmount")
+        min_amt = int(min_amt_raw) if min_amt_raw and min_amt_raw.isdigit() else None
+        bank_code = request.args.get("bankCode")
+        return jsonify(repo.graph(
+            case_id,
+            start,
+            end,
+            request.args.get("focus"),
+            depth,
+            limit,
+            request.args.get("alertId"),
+            account_ids=acc_ids,
+            min_amount=min_amt,
+            bank_code=bank_code,
+        ))
+
+    @bp.get("/cases/<case_id>/networks")
+    def networks(case_id):
+        start, end = time_param("from"), time_param("to")
+        return jsonify(repo.networks(case_id, start, end))
+
+    @bp.post("/cases/<case_id>/networks/rebuild")
+    def rebuild_networks(case_id):
+        payload = request.get_json(silent=True) or {}
+        from_str = payload.get("from") if isinstance(payload, dict) else None
+        to_str = payload.get("to") if isinstance(payload, dict) else None
+        start = datetime.fromisoformat(from_str) if from_str else None
+        end = datetime.fromisoformat(to_str) if to_str else None
+        if start is not None and end is not None and start >= end:
+            raise ValueError("Ngày kết thúc phải sau ngày bắt đầu.")
+        repo.re_evaluate_alerts(case_id)
+        return jsonify(repo.networks(case_id, start, end))
 
     @bp.get("/cases/<case_id>/transfers/<transfer_id>")
     def detail(case_id, transfer_id):

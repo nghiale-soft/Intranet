@@ -1587,3 +1587,55 @@ label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; color: #47
 @media (max-width: 900px) {
   .intake-charts-grid { grid-template-columns: 1fr; }
 }
+
+/* ===== NETWORK SWITCHER PILLS ===== */
+.network-switcher {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.network-pill {
+  height: auto;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #fafafa;
+  color: var(--text);
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  justify-content: flex-start;
+  align-items: start;
+}
+
+.network-pill strong {
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.network-pill span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.network-pill.is-suspect {
+  border-left: 3px solid #fa8c16;
+}
+
+.network-pill.is-clean {
+  border-left: 3px solid #52c41a;
+}
+
+.network-pill.is-active,
+.network-pill.is-active:hover:not(:disabled) {
+  background: #e6f4ff;
+  border-color: #1677ff;
+  color: #0958d9;
+}
+
+.network-pill.is-active span {
+  color: #1677ff;
+}

@@ -61,6 +61,19 @@ export type AlertCluster = {
   totalVolumeVnd: string;
 };
 
+export type NetworkCluster = {
+  id: string;
+  label: string;
+  title: string;
+  patternType: string;
+  isClean: boolean;
+  nodeCount: number;
+  edgeCount: number;
+  totalVolumeVnd: string;
+  alertCount: number;
+  accountIds: string[];
+};
+
 export type AccountEvaluation = {
   accountId: string;
   accountCode: string;

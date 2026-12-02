@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EdmsShell, type MoneyFlowView } from "../../components/EdmsShell";
 import { AntBookIcon, CriterionStatusTag } from "./AntIcons";
 import { ChatbotDrawer } from "./ChatbotDrawer";
+import { RebuildNetworksModal } from "./RebuildNetworksModal";
 import { ReEvaluateModal } from "./ReEvaluateModal";
 import {
   amountLabel,
@@ -14,6 +15,7 @@ import {
   type GraphData,
   type GraphEdge,
   type GraphNode,
+  type NetworkCluster,
   type PaymentVoucher,
   type Transfer,
 } from "./api";
@@ -128,14 +130,22 @@ export function MoneyFlow() {
     }
   }
 
+  const [networks, setNetworks] = useState<NetworkCluster[]>([]);
+  const [activeNetworkId, setActiveNetworkId] = useState<string>("ALL");
+  const [graphBankFilter, setGraphBankFilter] = useState<string>("ALL");
+  const [graphMinAmount, setGraphMinAmount] = useState<string>("");
+  const [rebuildOpen, setRebuildOpen] = useState(false);
+
   async function loadAll(id: string) {
-    const [data, notices, clusterList, voucherList] = await Promise.all([
+    const [data, notices, clusterList, voucherList, netRes] = await Promise.all([
       request<GraphData>(`/cases/${id}/graph`),
       request<Alert[]>(`/cases/${id}/alerts`),
       request<AlertCluster[]>(`/cases/${id}/alert-clusters`),
       request<PaymentVoucher[]>(`/cases/${id}/vouchers`),
+      request<{ networks: NetworkCluster[] }>(`/cases/${id}/networks`),
     ]);
-    setGraph(data);
+    const nets = netRes.networks ?? [];
+    setNetworks(nets);
     setAccounts(data.elements.nodes.filter(({ data: d }) => d.accountCode));
     setAlerts(notices);
     setClusters(clusterList);
@@ -143,11 +153,23 @@ export function MoneyFlow() {
     setSelectedVoucher(voucherList[0] ?? null);
     setSelectedNode(null);
     setSelectedEdgeGroup(null);
-    setActive(notices[0] ?? null);
     setDetail(null);
+    setActive(notices[0] ?? null);
+    if (nets.length > 1) {
+      const first = nets[0];
+      setActiveNetworkId(first.id);
+      const netGraph = await request<GraphData>(
+        `/cases/${id}/graph?networkAccounts=${encodeURIComponent(first.accountIds.join(","))}`,
+      );
+      setGraph(netGraph);
+      setGraphScopeLabel(first.label);
+    } else {
+      setActiveNetworkId("ALL");
+      setGraph(data);
+      setGraphScopeLabel("");
+    }
     setFocus("");
     setAppliedFocus("");
-    setGraphScopeLabel("");
     setFrom("");
     setTo("");
   }
@@ -236,11 +258,38 @@ export function MoneyFlow() {
     });
   }
 
+  function selectNetwork(net: NetworkCluster | null, bankOverride?: string, minAmtOverride?: string) {
+    if (!caseId) return;
+    void run(async () => {
+      const bank = bankOverride ?? graphBankFilter;
+      const minAmt = minAmtOverride ?? graphMinAmount;
+      const params = new URLSearchParams({ depth });
+      if (net) params.set("networkAccounts", net.accountIds.join(","));
+      if (bank && bank !== "ALL") params.set("bankCode", bank);
+      if (minAmt) params.set("minAmount", minAmt);
+      const start = dateBoundary(from), end = dateBoundary(to, true);
+      if (start) params.set("from", start);
+      if (end) params.set("to", end);
+      setGraph(await request<GraphData>(`/cases/${caseId}/graph?${params}`));
+      setActiveNetworkId(net ? net.id : "ALL");
+      setAppliedFocus("");
+      setFocus("");
+      setGraphScopeLabel(net ? net.label : "");
+      setSelectedNode(null);
+      setSelectedEdgeGroup(null);
+      setDetail(null);
+    });
+  }
+
   function filterGraph(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void run(async () => {
       const params = new URLSearchParams({ depth });
+      const activeNet = networks.find((n) => n.id === activeNetworkId) ?? null;
+      if (activeNet && !focus) params.set("networkAccounts", activeNet.accountIds.join(","));
       if (focus) params.set("focus", focus);
+      if (graphBankFilter && graphBankFilter !== "ALL") params.set("bankCode", graphBankFilter);
+      if (graphMinAmount) params.set("minAmount", graphMinAmount);
       const start = dateBoundary(from), end = dateBoundary(to, true);
       if (start) params.set("from", start);
       if (end) params.set("to", end);
@@ -248,11 +297,13 @@ export function MoneyFlow() {
       setAppliedFocus(focus);
       const focusNode = accounts.find(({ data }) => data.id === focus)?.data;
       setGraphScopeLabel(
-        focus || from || to
+        focus || from || to || graphBankFilter !== "ALL" || graphMinAmount
           ? focusNode
             ? `Cụm của ${focusNode.label} (${depth} chặng)`
-            : `Kết quả lọc (${from || "..."} → ${to || "..."})`
-          : "",
+            : `Kết quả lọc${activeNet ? ` · ${activeNet.label}` : ""}`
+          : activeNet
+            ? activeNet.label
+            : "",
       );
       setSelectedNode(null);
       setSelectedEdgeGroup(null);
@@ -1049,9 +1100,17 @@ export function MoneyFlow() {
             <div className="graph-mode-btns">
               <button
                 type="button"
-                className={!graphScopeLabel ? "" : "btn-secondary"}
+                className="btn-outline"
                 disabled={busy}
-                onClick={showFullNetwork}
+                onClick={() => setRebuildOpen(true)}
+              >
+                Tạo lại lưới giao dịch
+              </button>
+              <button
+                type="button"
+                className={activeNetworkId === "ALL" && !graphScopeLabel ? "" : "btn-secondary"}
+                disabled={busy}
+                onClick={() => selectNetwork(null)}
               >
                 Toàn bộ mạng lưới
               </button>
@@ -1067,6 +1126,29 @@ export function MoneyFlow() {
               )}
             </div>
           </div>
+
+          {networks.length > 0 && (
+            <div className="network-switcher" aria-label="Danh sách lưới giao dịch đã tách">
+              {networks.map((net) => {
+                const isSel = activeNetworkId === net.id;
+                return (
+                  <button
+                    key={net.id}
+                    type="button"
+                    disabled={busy}
+                    className={`network-pill ${isSel ? "is-active" : ""} ${net.isClean ? "is-clean" : "is-suspect"}`}
+                    onClick={() => selectNetwork(net)}
+                  >
+                    <strong>{net.label}</strong>
+                    <span>
+                      {net.nodeCount} nút · {net.edgeCount} GD ·{" "}
+                      {net.isClean ? "Sạch" : `${net.alertCount} cảnh báo`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {alerts[0] && (
             <div className="alert-strip">
@@ -1092,6 +1174,23 @@ export function MoneyFlow() {
                     {data.label} · {data.accountCode} {data.bankCode ? `(${data.bankCode})` : ""}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label>
+              Ngân hàng
+              <select value={graphBankFilter} onChange={(e) => setGraphBankFilter(e.target.value)}>
+                {BANK_FILTERS.map((b) => (
+                  <option key={b.code} value={b.code}>{b.label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Ngưỡng tiền
+              <select value={graphMinAmount} onChange={(e) => setGraphMinAmount(e.target.value)}>
+                <option value="">Tất cả giá trị</option>
+                <option value="400000000">&gt;= 400 triệu (Điều 25)</option>
+                <option value="1000000000">&gt;= 1 tỷ</option>
+                <option value="10000000000">&gt;= 10 tỷ</option>
               </select>
             </label>
             <label>
@@ -1282,6 +1381,24 @@ export function MoneyFlow() {
           </div>
         </div>
       )}
+      {rebuildOpen && caseId && (
+        <RebuildNetworksModal
+          caseId={caseId}
+          initialFrom={from || "2026-01-01"}
+          initialTo={to || "2026-12-31"}
+          onClose={() => setRebuildOpen(false)}
+          onCompleted={(nextNets, nextFrom, nextTo) => {
+            setNetworks(nextNets);
+            setFrom(nextFrom);
+            setTo(nextTo);
+            if (nextNets[0]) {
+              selectNetwork(nextNets[0]);
+            }
+          }}
+          onProceedToReEvaluate={() => setReEvalOpen(true)}
+        />
+      )}
+
       {reEvalOpen && caseId && (
         <ReEvaluateModal
           caseId={caseId}

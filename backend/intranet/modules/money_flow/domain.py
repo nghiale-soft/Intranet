@@ -113,7 +113,13 @@ def demo_alerts(case_id, transfers, unresolved_ids=None, bank_by_account=None):
         )
         passed = [c for c in checklist if c["passed"]]
         max_single = max((r["amount"] for r in txs), default=0)
-        if len(passed) >= 4 or (len(passed) >= 2 and max_single >= 10_000_000_000):
+        structuring_count = sum(1 for r in txs if 300_000_000 <= r["amount"] < 400_000_000)
+        off_hour_count = sum(1 for r in txs if _is_off_hour(r["occurred_at"]))
+        if (
+            len(passed) >= 4
+            or (len(passed) >= 2 and max_single >= 10_000_000_000)
+            or (len(passed) >= 2 and (structuring_count >= 4 or off_hour_count >= 4))
+        ):
             txs_sorted = sorted(txs, key=lambda r: r["occurred_at"])
             senders = {r["sender"] for r in inc if r["sender"]}
             receivers = {r["receiver"] for r in out if r["receiver"]}
@@ -130,6 +136,14 @@ def demo_alerts(case_id, transfers, unresolved_ids=None, bank_by_account=None):
                 transfers=[r["id"] for r in txs_sorted[:20]],
             ))
     return alerts
+
+
+def _is_off_hour(dt) -> bool:
+    try:
+        local_dt = dt.astimezone(timezone(timedelta(hours=7)))
+        return local_dt.hour >= 21 or local_dt.hour < 5
+    except Exception:
+        return False
 
 
 def _fmt_vnd_short(amount):
@@ -180,13 +194,15 @@ def build_account_checklist(
         else f"Chưa ghi nhận gom >= 3 nguồn rồi xả >= 90% trong 60 phút ({len(in_senders)} nguồn gửi)."
     )
 
-    # 2. Large value threshold (>= 10 tỷ đơn lẻ hoặc >= 50 tỷ tổng lưu chuyển; ngưỡng TT09 là 400tr)
-    c2_pass = max_tx >= 10_000_000_000 or (total_in + total_out) >= 50_000_000_000
-    c2_detail = (
-        f"Giao dịch lớn nhất đạt {_fmt_vnd_short(max_tx)}, tổng lưu chuyển {_fmt_vnd_short(total_in + total_out)} (vượt ngưỡng báo cáo 400 triệu VND)."
-        if c2_pass
-        else f"Giao dịch lớn nhất {_fmt_vnd_short(max_tx)}, chưa vượt ngưỡng cảnh báo đột biến 10 tỷ VND."
-    )
+    # 2. Large value threshold OR Structuring (300M..399M repeated >= 4 times)
+    structuring_txs = [r for r in txs if 300_000_000 <= r["amount"] < 400_000_000]
+    c2_pass = max_tx >= 10_000_000_000 or (total_in + total_out) >= 50_000_000_000 or len(structuring_txs) >= 4
+    if max_tx >= 10_000_000_000 or (total_in + total_out) >= 50_000_000_000:
+        c2_detail = f"Giao dịch lớn nhất đạt {_fmt_vnd_short(max_tx)}, tổng lưu chuyển {_fmt_vnd_short(total_in + total_out)} (vượt ngưỡng báo cáo 400 triệu VND)."
+    elif len(structuring_txs) >= 4:
+        c2_detail = f"Phát hiện {len(structuring_txs)} giao dịch chia nhỏ sát ngưỡng 400 triệu VND (300–399 triệu, dấu hiệu né báo cáo)."
+    else:
+        c2_detail = f"Giao dịch lớn nhất {_fmt_vnd_short(max_tx)}, chưa vượt ngưỡng cảnh báo đột biến 10 tỷ VND."
 
     # 3. Cross-bank hopping (>= 2 ngân hàng khác nhau)
     banks = set()
@@ -215,13 +231,15 @@ def build_account_checklist(
         else "100% giao dịch đều định danh đầy đủ số tài khoản ngân hàng."
     )
 
-    # 5. High velocity (>= 6 transactions)
-    c5_pass = len(txs) >= 6
-    c5_detail = (
-        f"Tần suất giao dịch dày đặc với {len(txs)} giao dịch đối ứng trong kỳ phân tích."
-        if c5_pass
-        else f"Mới ghi nhận {len(txs)} giao dịch (dưới ngưỡng tần suất cao >= 6 GD)."
-    )
+    # 5. High velocity (>= 6 transactions) OR Off-hour burst (>= 4 transactions in 21h..05h)
+    off_hour_txs = [r for r in txs if _is_off_hour(r["occurred_at"])]
+    c5_pass = len(txs) >= 6 or len(off_hour_txs) >= 4
+    if len(off_hour_txs) >= 4:
+        c5_detail = f"Phát hiện {len(off_hour_txs)}/{len(txs)} giao dịch thực hiện ngoài giờ hành chính (21h–05h)."
+    elif len(txs) >= 6:
+        c5_detail = f"Tần suất giao dịch dày đặc với {len(txs)} giao dịch đối ứng trong kỳ phân tích."
+    else:
+        c5_detail = f"Mới ghi nhận {len(txs)} giao dịch (dưới ngưỡng tần suất cao >= 6 GD)."
 
     # 6. Pass-through balance ratio (75%..125% out/in with >= 5B incoming)
     ratio = (total_out / total_in) if total_in > 0 else 0.0
@@ -348,3 +366,100 @@ def build_suspect_clusters(alert_records, transfers, name_by_account):
         })
     clusters.sort(key=lambda c: (-c["memberCount"], -int(c["totalVolumeVnd"])))
     return clusters
+
+
+def partition_networks(accounts_by_id, transfers, alert_account_ids):
+    """Dùng Union-Find (Disjoint Set) tự động tách các giao dịch thành từng lưới độc lập."""
+    if not transfers:
+        return []
+    parent = {}
+
+    def find(x):
+        while parent.get(x, x) != x:
+            parent[x] = parent.get(parent[x], parent[x])
+            x = parent[x]
+        return parent.setdefault(x, x)
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    comp_edges = defaultdict(list)
+    for tr in transfers:
+        s = tr.get("sender") or f"unknown:{tr['id']}:sender"
+        r = tr.get("receiver") or f"unknown:{tr['id']}:receiver"
+        union(s, r)
+
+    for tr in transfers:
+        s = tr.get("sender") or f"unknown:{tr['id']}:sender"
+        comp_edges[find(s)].append(tr)
+
+    comp_nodes = defaultdict(set)
+    for node_id in parent:
+        comp_nodes[find(node_id)].add(node_id)
+
+    networks = []
+    for root, txs in comp_edges.items():
+        node_ids = sorted(aid for aid in comp_nodes[root] if aid in accounts_by_id)
+        total_vol = sum(int(tr["amount"]) for tr in txs)
+        suspect_count = sum(1 for aid in node_ids if aid in alert_account_ids)
+        structuring_cnt = sum(1 for tr in txs if 300_000_000 <= int(tr["amount"]) < 400_000_000)
+        off_hour_cnt = sum(1 for tr in txs if _is_off_hour(tr["occurred_at"]))
+
+        # Kiểm tra chu trình có hướng (vòng tròn A -> B -> ... -> A)
+        directed = defaultdict(set)
+        for tr in txs:
+            if tr.get("sender") and tr.get("receiver"):
+                directed[tr["sender"]].add(tr["receiver"])
+        has_cycle = False
+        for start_n in list(directed.keys()):
+            seen_c = set()
+            stack = list(directed[start_n])
+            while stack:
+                cur = stack.pop()
+                if cur == start_n:
+                    has_cycle = True
+                    break
+                if cur not in seen_c:
+                    seen_c.add(cur)
+                    stack.extend(directed.get(cur, ()))
+            if has_cycle:
+                break
+
+        is_clean = suspect_count == 0 and not has_cycle and structuring_cnt < 4 and off_hour_cnt < 4
+        if is_clean:
+            pattern = "CLEAN"
+            title = "Giao dịch sạch / Bình thường"
+        elif suspect_count >= 4 or total_vol >= 100_000_000_000:
+            pattern = "RAPID_DISPERSAL"
+            title = "Đường dây Gom & Tán nhanh"
+        elif structuring_cnt >= 4:
+            pattern = "STRUCTURING"
+            title = "Chia nhỏ né ngưỡng 400 triệu"
+        elif off_hour_cnt >= 4:
+            pattern = "OFF_HOUR"
+            title = "Giao dịch Ngoài giờ (21h–05h)"
+        elif has_cycle:
+            pattern = "CIRCULAR_TRADING"
+            title = "Vòng tròn Hóa đơn / Luân chuyển"
+        else:
+            pattern = "SUSPECT"
+            title = "Cụm giao dịch cần rà soát"
+
+        networks.append({
+            "id": stable_id("network", *node_ids) if node_ids else root,
+            "patternType": pattern,
+            "title": title,
+            "isClean": is_clean,
+            "nodeCount": len(comp_nodes[root]),
+            "edgeCount": len(txs),
+            "totalVolumeVnd": str(total_vol),
+            "alertCount": suspect_count,
+            "accountIds": node_ids,
+        })
+
+    networks.sort(key=lambda n: (n["isClean"], -n["alertCount"], -int(n["totalVolumeVnd"])))
+    for idx, net in enumerate(networks, 1):
+        net["label"] = f"Lưới #{idx} · {net['title']}"
+    return networks

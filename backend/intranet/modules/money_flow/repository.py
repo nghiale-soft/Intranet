@@ -5,7 +5,7 @@ from sqlalchemy import case, delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from . import tables as t
-from .domain import build_account_checklist, build_suspect_clusters, demo_alerts, reconcile, stable_id
+from .domain import build_account_checklist, build_suspect_clusters, demo_alerts, partition_networks, reconcile, stable_id
 
 
 class PostgresRepository:
@@ -245,7 +245,19 @@ class PostgresRepository:
             conn.execute(t.alerts.insert().values(case_id=case_id, status="NEW", **record))
             conn.execute(insert(t.alert_transfers), [dict(alert_id=alert["id"], transfer_id=i) for i in alert["transfers"]])
 
-    def graph(self, case_id, start, end, focus, depth, limit, alert_id=None):
+    def graph(
+        self,
+        case_id,
+        start=None,
+        end=None,
+        focus=None,
+        depth=3,
+        limit=300,
+        alert_id=None,
+        account_ids=None,
+        min_amount=None,
+        bank_code=None,
+    ):
         with self.engine.connect() as conn:
             self.require_case(conn, case_id)
             a, x = t.accounts.c, t.transfers.c
@@ -262,9 +274,21 @@ class PostgresRepository:
                 query = query.where(x.occurred_at >= start)
             if end is not None:
                 query = query.where(x.occurred_at < end)
+            if min_amount is not None and min_amount > 0:
+                query = query.where(x.amount >= int(min_amount))
             rows = list(conn.execute(query.order_by(x.occurred_at, x.id)).mappings())
             counts = dict(conn.execute(select(t.sources.c.transfer_id, func.count()).join(t.transfers)
                            .where(x.case_id == case_id).group_by(t.sources.c.transfer_id)).all())
+        if account_ids:
+            acc_set = set(account_ids)
+            rows = [r for r in rows if r["sender"] in acc_set or r["receiver"] in acc_set]
+        if bank_code and bank_code != "ALL":
+            rows = [
+                r
+                for r in rows
+                if (r["sender"] and accounts.get(r["sender"], {}).get("bank_code") == bank_code)
+                or (r["receiver"] and accounts.get(r["receiver"], {}).get("bank_code") == bank_code)
+            ]
         if focus:
             if focus not in accounts:
                 raise LookupError("Không tìm thấy tài khoản trong hồ sơ.")
@@ -443,6 +467,31 @@ class PostgresRepository:
                 ).mappings().all()
             ]
             return build_suspect_clusters(alert_records, transfers, name_by_account)
+
+    def networks(self, case_id, start=None, end=None):
+        with self.engine.connect() as conn:
+            self.require_case(conn, case_id)
+            acc_rows = conn.execute(select(t.accounts).where(t.accounts.c.case_id == case_id)).mappings().all()
+            accounts_by_id = {r["id"]: dict(r) for r in acc_rows}
+            alert_ids = set(
+                conn.scalars(select(t.alerts.c.account_id).where(t.alerts.c.case_id == case_id)).all()
+            )
+            q = select(t.transfers).where(t.transfers.c.case_id == case_id)
+            if start is not None:
+                q = q.where(t.transfers.c.occurred_at >= start)
+            if end is not None:
+                q = q.where(t.transfers.c.occurred_at < end)
+            txs = [dict(r) for r in conn.execute(q.order_by(t.transfers.c.occurred_at, t.transfers.c.id)).mappings().all()]
+            voucher_cnt = conn.scalar(
+                select(func.count()).select_from(t.vouchers).where(t.vouchers.c.case_id == case_id)
+            ) or 0
+        nets = partition_networks(accounts_by_id, txs, alert_ids)
+        return {
+            "networks": nets,
+            "transferCount": len(txs),
+            "accountCount": len(accounts_by_id),
+            "voucherCount": int(voucher_cnt),
+        }
 
     def re_evaluate_alerts(self, case_id, account_ids=None):
         with self.engine.begin() as conn:
