@@ -94,14 +94,28 @@ def _extract_unc_fields(raw_text: str) -> tuple[dict, dict]:
         with_banks[1] if len(with_banks) >= 2 else None
     )
 
+    def _clean_code(val: str | None) -> str | None:
+        return val.strip("._| ") if val else None
+
+    def _clean_holder(val: str | None) -> str | None:
+        if not val:
+            return None
+        cut = re.split(
+            r"\s+(?:B[AĂẰẮẲẴẶ]NG\s+CH[UƯ]|KE\s+TOAN|K[EẾ]\s+TO[AÁ]N|CH[UỦ]\s+T[AÀ]I\s+KHO[AẢ]N|Dien\s+thoai|ĐI[EỆ]N\s+THO[AẠ]I)",
+            val,
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )[0]
+        return cut.strip("._| ")
+
     fields = {
-        "voucher_no": find_on_lines(r"(?:So\s*\(No\.?\)|So/No|So chung tu[^:]*):\s*([^\s|\n]+)"),
+        "voucher_no": _clean_code(find_on_lines(r"(?:So\s*\((?:No\.?|Ref)\)|So/No|So chung tu[^:]*):\s*([^\s|\n]+)")),
         "issue_date": date_val,
-        "debit_name": find_on_lines(r"(?:Nguoi/Don vi tra tien[^:]*|TEN TK GHI NO[^:]*|Ten tai khoan trich no[^:]*|Khach hang tra tien[^:]*):\s*([^\n|]+)"),
-        "debit_account": find_on_lines(r"(?:So TK ghi No[^:]*|SO TK GHI NO[^:]*|So tai khoan trich no[^:]*|So tai khoan tra tien[^:]*):\s*([^\s|\n]+)"),
+        "debit_name": _clean_holder(find_on_lines(r"(?:Nguoi/Don vi tra tien[^:]*|TEN TK GHI NO[^:]*|Ten tai khoan trich no[^:]*|Khach hang tra tien[^:]*):\s*([^\n|]+)")),
+        "debit_account": _clean_code(find_on_lines(r"(?:So TK ghi No[^:]*|SO TK GHI NO[^:]*|So tai khoan trich no[^:]*|So tai khoan tra tien[^:]*):\s*([^\s|\n]+)")),
         "debit_bank": d_bank,
-        "credit_name": find_on_lines(r"(?:Nguoi/Don vi huong[^:]*|TEN TK GHI CO[^:]*|Nguoi huong/Beneficiary|Khach hang thu huong[^:]*):\s*([^\n|]+)"),
-        "credit_account": find_on_lines(r"(?:So TK ghi Co[^:]*|SO TK GHI CO[^:]*|So tai khoan/Ben's A/C No|So tai khoan nhan[^:]*):\s*([^\s|\n]+)"),
+        "credit_name": _clean_holder(find_on_lines(r"(?:Nguoi/Don vi huong[^:]*|TEN TK GHI CO[^:]*|Nguoi huong/Beneficiary|Khach hang thu huong[^:]*):\s*([^\n|]+)")),
+        "credit_account": _clean_code(find_on_lines(r"(?:So TK ghi Co[^:]*|SO TK GHI CO[^:]*|So tai khoan/Ben's A/C No|So tai khoan nhan[^:]*):\s*([^\s|\n]+)")),
         "credit_bank": c_bank,
         "amount": find_on_lines(r"(?:So tien bang so[^:]*|BANG SO[^:]*):\s*([\d.,]+)"),
         "amount_in_words": find_on_lines(r"(?:So tien bang chu[^:]*|BANG CHU[^:]*):\s*([^\n]+)"),
