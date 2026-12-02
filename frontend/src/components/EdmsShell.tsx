@@ -30,11 +30,11 @@ function NavIcon({ id }: { id: MoneyFlowView }) {
 }
 
 const MENU_ITEMS: { id: MoneyFlowView; label: string; countKey?: keyof NavCounts }[] = [
-  { id: "graph", label: "Sơ đồ Dòng tiền", countKey: "nodes" },
-  { id: "vouchers", label: "Kho Chứng từ PDF", countKey: "vouchers" },
-  { id: "alerts", label: "Cảnh báo & STR", countKey: "alerts" },
-  { id: "transfers", label: "Tra cứu Giao dịch", countKey: "transfers" },
-  { id: "intake", label: "Tiếp nhận & Nhập PDF" },
+  { id: "intake", label: "1. Tiếp nhận & Nhập PDF" },
+  { id: "vouchers", label: "2. Kho Chứng từ PDF", countKey: "vouchers" },
+  { id: "graph", label: "3. Sơ đồ Dòng tiền", countKey: "nodes" },
+  { id: "alerts", label: "4. Cảnh báo & STR", countKey: "alerts" },
+  { id: "transfers", label: "5. Tra cứu Giao dịch", countKey: "transfers" },
 ];
 
 export function EdmsShell({
