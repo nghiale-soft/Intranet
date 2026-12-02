@@ -118,6 +118,9 @@ export function MoneyGraph({
   useEffect(() => { onNodeRef.current = onSelectNode; }, [onSelectNode]);
   useEffect(() => { onDrillRef.current = onDrillNode; }, [onDrillNode]);
 
+  const evidenceKey = evidence.join(",");
+  const alertKey = alertAccountCodes.join(",");
+
   useEffect(() => {
     if (!host.current) return;
     const evidenceSet = new Set(evidence);
@@ -360,10 +363,12 @@ export function MoneyGraph({
           cy.elements().not(hood).addClass("dimmed");
           hood.addClass("highlighted");
         });
-        const targetZoom = Math.min(2.2, Math.max(cy.zoom() * 1.3, 1.35));
-        cy.stop();
-        cy.animate({ center: { eles: node }, zoom: targetZoom }, { duration: 240 });
         onNodeRef.current(nodeData);
+        requestAnimationFrame(() => {
+          const targetZoom = Math.min(2.0, Math.max(cy.zoom(), 1.15));
+          cy.stop();
+          cy.animate({ center: { eles: node }, zoom: targetZoom }, { duration: 220 });
+        });
       }, 240);
     });
 
@@ -396,7 +401,7 @@ export function MoneyGraph({
       cy.destroy();
       ref.current = null;
     };
-  }, [graph, focus, evidence, alertAccountCodes, layoutMode]);
+  }, [graph, focus, evidenceKey, alertKey, layoutMode]);
 
   function zoomBy(factor: number) {
     const cy = ref.current;

@@ -83,6 +83,7 @@ export function MoneyFlow() {
   }, [graph.elements.nodes]);
 
   const alertAccountCodes = useMemo(() => alerts.map((a) => a.accountCode), [alerts]);
+  const evidenceIds = useMemo(() => active?.evidence.map((e) => e.id) ?? [], [active]);
 
   const filteredVouchers = useMemo(() => {
     const q = voucherQuery.trim().toLowerCase();
@@ -867,7 +868,7 @@ export function MoneyFlow() {
                 <MoneyGraph
                   graph={graph}
                   focus={appliedFocus}
-                  evidence={active?.evidence.map((e) => e.id) ?? []}
+                  evidence={evidenceIds}
                   alertAccountCodes={alertAccountCodes}
                   onSelectNode={(node) => {
                     setSelectedNode(node);
