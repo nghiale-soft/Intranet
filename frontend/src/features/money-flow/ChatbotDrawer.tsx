@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { apiUrl } from "./api";
 
 export type ChatMessage = {
@@ -14,6 +14,156 @@ const QUICK_PROMPTS = [
   "Thống kê tỷ trọng chứng từ theo 4 ngân hàng Big 4",
   "Soạn dự thảo Báo cáo Giao dịch Đáng ngờ (STR)",
 ];
+
+function renderInline(text: string): ReactNode[] {
+  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return tokens.map((tok, i) => {
+    if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
+      return <strong key={i}>{tok.slice(2, -2)}</strong>;
+    }
+    if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
+      return <code key={i}>{tok.slice(1, -1)}</code>;
+    }
+    return tok;
+  });
+}
+
+function FormattedMarkdown({ text }: { text: string }) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const blocks: ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    // Markdown table
+    if (trimmed.startsWith("|") && i + 1 < lines.length && /^\|?[\s:-]+\|/.test(lines[i + 1].trim())) {
+      const parseRow = (row: string) =>
+        row
+          .trim()
+          .replace(/^\|/, "")
+          .replace(/\|$/, "")
+          .split("|")
+          .map((c) => c.trim());
+      const headers = parseRow(trimmed);
+      i += 2; // skip header + separator
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        rows.push(parseRow(lines[i]));
+        i++;
+      }
+      blocks.push(
+        <div className="chat-table-wrap" key={blocks.length}>
+          <table className="chat-table">
+            <thead>
+              <tr>
+                {headers.map((h, idx) => (
+                  <th key={idx}>{renderInline(h)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, rIdx) => (
+                <tr key={rIdx}>
+                  {headers.map((_, cIdx) => (
+                    <td key={cIdx}>{renderInline(r[cIdx] ?? "")}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      continue;
+    }
+
+    // Headings
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      blocks.push(
+        <div key={blocks.length} className={`chat-h chat-h${level}`}>
+          {renderInline(headingMatch[2])}
+        </div>,
+      );
+      i++;
+      continue;
+    }
+
+    // Blockquote
+    if (trimmed.startsWith(">")) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith(">")) {
+        quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
+        i++;
+      }
+      blocks.push(
+        <blockquote key={blocks.length} className="chat-quote">
+          {renderInline(quoteLines.join(" "))}
+        </blockquote>,
+      );
+      continue;
+    }
+
+    // Bullet list
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*•]\s+/, ""));
+        i++;
+      }
+      blocks.push(
+        <ul key={blocks.length} className="chat-list">
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInline(item)}</li>
+          ))}
+        </ul>,
+      );
+      continue;
+    }
+
+    // Numbered list
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+\.\s+/, ""));
+        i++;
+      }
+      blocks.push(
+        <ol key={blocks.length} className="chat-list">
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInline(item)}</li>
+          ))}
+        </ol>,
+      );
+      continue;
+    }
+
+    // Paragraph
+    const paraLines: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^(#{1,4}\s+|>\s?|[-*•]\s+|\d+\.\s+|\|)/.test(lines[i].trim())
+    ) {
+      paraLines.push(lines[i].trim());
+      i++;
+    }
+    blocks.push(
+      <p key={blocks.length} className="chat-p">
+        {renderInline(paraLines.join(" "))}
+      </p>,
+    );
+  }
+
+  return <div className="chat-md">{blocks}</div>;
+}
 
 export function ChatbotDrawer({
   caseId,
@@ -191,7 +341,15 @@ export function ChatbotDrawer({
               messages.map((m, idx) => (
                 <div key={idx} className={`chatbot-msg chatbot-msg-${m.role}`}>
                   <div className="chatbot-bubble">
-                    {m.content || (streaming && idx === messages.length - 1 ? "Đang phân tích dữ liệu..." : "")}
+                    {m.role === "assistant" ? (
+                      m.content ? (
+                        <FormattedMarkdown text={m.content} />
+                      ) : streaming && idx === messages.length - 1 ? (
+                        <span className="chat-typing">Đang phân tích dữ liệu...</span>
+                      ) : null
+                    ) : (
+                      m.content
+                    )}
                   </div>
                 </div>
               ))
