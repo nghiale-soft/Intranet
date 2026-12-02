@@ -329,23 +329,42 @@ export function MoneyGraph({
       setHoverInfo("");
     });
 
+    let tapTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastTappedId = "";
+    let lastTapAt = 0;
+
     cy.on("tap", "node", (event) => {
       const node = event.target;
-      const hood = node.closedNeighborhood();
-      cy.batch(() => {
-        cy.elements().removeClass("highlighted dimmed");
-        cy.elements().not(hood).addClass("dimmed");
-        hood.addClass("highlighted");
-      });
-      const targetZoom = Math.min(2.2, Math.max(cy.zoom() * 1.3, 1.35));
-      cy.stop();
-      cy.animate({ center: { eles: node }, zoom: targetZoom }, { duration: 240 });
-      onNodeRef.current(node.data() as GraphNode);
-    });
+      const nodeData = node.data() as GraphNode;
+      const now = Date.now();
 
-    cy.on("dbltap", "node", (event) => {
-      const node = event.target;
-      onDrillRef.current?.(node.data() as GraphNode);
+      if (lastTappedId === nodeData.id && now - lastTapAt < 320) {
+        if (tapTimer) {
+          clearTimeout(tapTimer);
+          tapTimer = null;
+        }
+        lastTappedId = "";
+        lastTapAt = 0;
+        onDrillRef.current?.(nodeData);
+        return;
+      }
+
+      lastTappedId = nodeData.id;
+      lastTapAt = now;
+      if (tapTimer) clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => {
+        tapTimer = null;
+        const hood = node.closedNeighborhood();
+        cy.batch(() => {
+          cy.elements().removeClass("highlighted dimmed");
+          cy.elements().not(hood).addClass("dimmed");
+          hood.addClass("highlighted");
+        });
+        const targetZoom = Math.min(2.2, Math.max(cy.zoom() * 1.3, 1.35));
+        cy.stop();
+        cy.animate({ center: { eles: node }, zoom: targetZoom }, { duration: 240 });
+        onNodeRef.current(nodeData);
+      }, 240);
     });
 
     cy.on("tap", "edge", (event) => {
@@ -372,6 +391,7 @@ export function MoneyGraph({
     });
     observer.observe(host.current);
     return () => {
+      if (tapTimer) clearTimeout(tapTimer);
       observer.disconnect();
       cy.destroy();
       ref.current = null;

@@ -376,3 +376,30 @@ class PostgresRepository:
                 ],
                 "topVouchers": [dict(r) for r in top_vouchers],
             }
+
+    def is_duplicate_file(self, case_id, content):
+        digest = sha256(content).hexdigest()
+        with self.engine.connect() as conn:
+            self.require_case(conn, case_id)
+            row = conn.execute(
+                select(t.files.c.id).where(t.files.c.case_id == case_id, t.files.c.sha256 == digest)
+            ).one_or_none()
+            return row is not None
+
+    def reset_demo_extras(self, case_id, base_filenames):
+        with self.engine.begin() as conn:
+            self.require_case(conn, case_id)
+            if base_filenames:
+                extra_rows = conn.execute(
+                    select(t.files.c.id).where(
+                        t.files.c.case_id == case_id,
+                        ~t.files.c.filename.in_(base_filenames),
+                    )
+                ).scalars().all()
+            else:
+                extra_rows = []
+            if not extra_rows:
+                return 0
+            conn.execute(t.files.delete().where(t.files.c.id.in_(extra_rows)))
+            rebuild_projection(conn, case_id)
+            return len(extra_rows)

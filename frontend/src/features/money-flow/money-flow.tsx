@@ -50,6 +50,14 @@ export function MoneyFlow() {
   const [vouchers, setVouchers] = useState<PaymentVoucher[]>([]);
   const [selectedVoucher, setSelectedVoucher] = useState<PaymentVoucher | null>(null);
   const [pdfModal, setPdfModal] = useState<{ title: string; previewUrl: string; url: string; downloadUrl: string } | null>(null);
+  const [pendingImports, setPendingImports] = useState<
+    {
+      file: File;
+      filename: string;
+      duplicate: boolean;
+      vouchers: Omit<PaymentVoucher, "id" | "fileId" | "filename">[];
+    }[]
+  >([]);
   const [bankFilter, setBankFilter] = useState("ALL");
   const [voucherQuery, setVoucherQuery] = useState("");
   const [txQuery, setTxQuery] = useState("");
@@ -165,31 +173,58 @@ export function MoneyFlow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function importFiles(event: FormEvent<HTMLFormElement>) {
+  function previewImportFiles(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const files = Array.from((form.elements.namedItem("files") as HTMLInputElement).files ?? []);
     if (!files.length) return;
     void run(async () => {
+      const previews: typeof pendingImports = [];
+      for (const file of files) {
+        const body = new FormData();
+        body.set("file", file);
+        const item = await request<{
+          filename: string;
+          duplicate: boolean;
+          vouchers: Omit<PaymentVoucher, "id" | "fileId" | "filename">[];
+        }>(`/cases/${caseId}/imports/preview`, { method: "POST", body });
+        previews.push({ file, filename: item.filename, duplicate: item.duplicate, vouchers: item.vouchers });
+      }
+      setPendingImports(previews);
+      form.reset();
+    });
+  }
+
+  function confirmSaveImports() {
+    if (!pendingImports.length) return;
+    void run(async () => {
       let imported = 0;
       let duplicate = 0;
-      try {
-        for (const file of files) {
-          const body = new FormData();
-          body.set("file", file);
-          try {
-            const item = await request<{ duplicate: boolean }>(`/cases/${caseId}/imports`, { method: "POST", body });
-            if (item.duplicate) duplicate++;
-            else imported++;
-          } catch (e) {
-            throw new Error(`${file.name}: ${e instanceof Error ? e.message : "Nhập thất bại."}`);
-          }
-        }
-        form.reset();
-      } finally {
-        await loadAll(caseId);
-        setSuccess(`Đã nhập ${imported} file mới, bỏ qua ${duplicate} file trùng.`);
+      for (const item of pendingImports) {
+        const body = new FormData();
+        body.set("file", item.file);
+        const res = await request<{ duplicate: boolean }>(`/cases/${caseId}/imports`, { method: "POST", body });
+        if (res.duplicate) duplicate++;
+        else imported++;
       }
+      setPendingImports([]);
+      await loadAll(caseId);
+      setTab("graph");
+      setSuccess(`Đã xác nhận lưu ${imported} chứng từ mới vào DB${duplicate ? `, bỏ qua ${duplicate} file trùng` : ""}.`);
+    });
+  }
+
+  function resetDemoData() {
+    if (!caseId) return;
+    void run(async () => {
+      const res = await request<{ removed: number }>(`/cases/${caseId}/reset-demo`, { method: "POST" });
+      setPendingImports([]);
+      await loadAll(caseId);
+      setSuccess(
+        res.removed > 0
+          ? `Đã xóa ${res.removed} chứng từ nhập thêm và khôi phục dữ liệu mẫu gốc.`
+          : "Hồ sơ đang ở trạng thái dữ liệu mẫu gốc (chưa có chứng từ nhập thêm).",
+      );
     });
   }
 
@@ -433,11 +468,16 @@ export function MoneyFlow() {
             {caseId && (
               <>
                 <hr className="section-divider" />
-                <h3>Tải lên chứng từ Ủy nhiệm chi (PDF / JSON)</h3>
+                <div className="card-head">
+                  <h3>Tải lên chứng từ Ủy nhiệm chi (PDF / JSON)</h3>
+                  <a href={apiUrl("/demo-sample.pdf")} className="link">
+                    Tải file mẫu CHUNG_TU_DEMO.pdf ↓
+                  </a>
+                </div>
                 <p className="muted-text">
-                  Hỗ trợ tự nhận diện mẫu <strong>VietinBank, Vietcombank, BIDV, Agribank</strong>, bóc Raw Text bằng <code>pypdf</code>, chuẩn hóa JSON lưu PostgreSQL và tự động vẽ sơ đồ + cảnh báo.
+                  Hỗ trợ tự nhận diện mẫu <strong>VietinBank, Vietcombank, BIDV, Agribank</strong>, bóc Raw Text bằng <code>pypdf</code>. Khi chọn file, hệ thống sẽ hiển thị bản xem trước thông tin để xác nhận trước khi lưu PostgreSQL.
                 </p>
-                <form onSubmit={importFiles} className="inline-form">
+                <form onSubmit={previewImportFiles} className="inline-form">
                   <label>
                     Chọn 1 hoặc nhiều file chứng từ (PDF, JSON)
                     <input
@@ -448,14 +488,67 @@ export function MoneyFlow() {
                       required
                     />
                   </label>
-                  <button className="btn btn-primary" disabled={busy}>Bóc tách &amp; Nạp DB</button>
+                  <button className="btn btn-primary" disabled={busy}>Bóc tách &amp; Xem trước</button>
                 </form>
+
+                {pendingImports.length > 0 && (
+                  <div className="preview-confirm-box">
+                    <div className="card-head">
+                      <h3>Xem trước chứng từ trước khi lưu DB ({pendingImports.length} file)</h3>
+                      <div className="action-row" style={{ marginTop: 0 }}>
+                        <button type="button" className="btn-secondary" disabled={busy} onClick={() => setPendingImports([])}>
+                          Hủy bỏ
+                        </button>
+                        <button type="button" className="btn btn-primary" disabled={busy} onClick={confirmSaveImports}>
+                          Xác nhận lưu vào DB
+                        </button>
+                      </div>
+                    </div>
+                    {pendingImports.map((item, idx) => (
+                      <div key={idx} className="preview-file-card">
+                        <div className="preview-file-head">
+                          <strong>{item.filename}</strong>
+                          {item.duplicate ? (
+                            <span className="badge-warn">Đã tồn tại trong hồ sơ</span>
+                          ) : (
+                            <span className="badge-ok">Sẵn sàng nạp mới</span>
+                          )}
+                        </div>
+                        {item.vouchers.map((v, vIdx) => (
+                          <div key={vIdx} className="preview-voucher-grid">
+                            <div><small>Số CT / Mẫu NH</small><strong>{v.voucherNo} · {v.debitBankCode}</strong></div>
+                            <div><small>Ngày lập</small><strong>{formatTime(v.issueDate)}</strong></div>
+                            <div><small>Bên trả tiền (TK Nợ)</small><strong>{v.debitName} ({v.debitAccount})</strong></div>
+                            <div><small>Bên thụ hưởng (TK Có)</small><strong>{v.creditName} ({v.creditAccount} · {v.creditBankCode})</strong></div>
+                            <div><small>Số tiền</small><strong>{amountLabel(v.amountMinor, v.currency)}</strong></div>
+                            <div><small>Bằng chữ</small><span>{v.amountInWords}</span></div>
+                            <div style={{ gridColumn: "1 / -1" }}><small>Nội dung chuyển tiền</small><span>{v.remarks}</span></div>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div className="action-row">
                   <button type="button" className="btn btn-outline btn-sm" onClick={() => setTab("vouchers")}>
                     Mở Kho Chứng từ PDF ({vouchers.length})
                   </button>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => setTab("graph")}>
                     Mở Sơ đồ Dòng tiền ({graph.elements.nodes.length} nút)
+                  </button>
+                </div>
+
+                <hr className="section-divider" />
+                <div className="demo-settings-box">
+                  <div>
+                    <strong>Cài đặt dữ liệu demo</strong>
+                    <p className="muted-text" style={{ margin: "2px 0 0" }}>
+                      Xóa toàn bộ chứng từ nhập thủ công (ví dụ <code>CHUNG_TU_DEMO.pdf</code> / node Lê Quý) để đưa hồ sơ về đúng 132 chứng từ gốc.
+                    </p>
+                  </div>
+                  <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={resetDemoData}>
+                    Xóa dữ liệu nhập thêm (Đặt lại demo)
                   </button>
                 </div>
               </>
@@ -610,7 +703,7 @@ export function MoneyFlow() {
                   </span>
                   <div className="alert-actions-row">
                     <button type="button" disabled={busy} onClick={() => openAlert(alert)}>
-                      Soi 5 GD trên biểu đồ
+                      Kiểm tra 5 GD trên biểu đồ
                     </button>
                     <button type="button" className="btn-secondary" onClick={() => exportStrCsv(alert)}>
                       Xuất bảng kê STR (CSV)
@@ -722,7 +815,7 @@ export function MoneyFlow() {
                 {" "}({alerts[0].evidence.map((e) => e.reference ?? e.id).join(", ")})
               </span>
               <button type="button" className="link" disabled={busy} onClick={() => openAlert(alerts[0])}>
-                Soi cụm cảnh báo →
+                Kiểm tra cụm cảnh báo →
               </button>
             </div>
           )}
@@ -846,7 +939,7 @@ export function MoneyFlow() {
                         <small>{v.debitName} → {v.creditName}</small>
                         <div className="inspector-actions">
                           <button type="button" className="link" onClick={() => openVoucherPdf(v)}>Xem PDF</button>
-                          <button type="button" className="link" onClick={() => inspectVoucherByRef(v.voucherNo)}>Soi Text/JSON</button>
+                          <button type="button" className="link" onClick={() => inspectVoucherByRef(v.voucherNo)}>Kiểm tra Text/JSON</button>
                         </div>
                       </li>
                     ))}
@@ -879,7 +972,7 @@ export function MoneyFlow() {
                             Xem PDF
                           </button>
                           <button type="button" className="link" onClick={() => inspectVoucherByRef(e.reference)}>
-                            Soi Text/JSON
+                            Kiểm tra Text/JSON
                           </button>
                           <button type="button" className="link" onClick={() => openTransfer(e)}>
                             File gốc

@@ -100,6 +100,66 @@ def create_blueprint(repo):
         total = repo.import_voucher_files_batch(case["id"], batch)
         return jsonify(id=case["id"], name=case["name"], imported=total), 201
 
+    @bp.get("/demo-sample.pdf")
+    def demo_sample_pdf():
+        sample = Path(__file__).resolve().parents[4] / "mock" / "vouchers" / "big4" / "CHUNG_TU_DEMO.pdf"
+        if not sample.is_file():
+            sample = Path("/app/mock/vouchers/big4/CHUNG_TU_DEMO.pdf")
+        if not sample.is_file():
+            raise LookupError("Không tìm thấy file CHUNG_TU_DEMO.pdf.")
+        return send_file(sample, mimetype="application/pdf", as_attachment=True, download_name="CHUNG_TU_DEMO.pdf", max_age=0)
+
+    @bp.post("/cases/<case_id>/imports/preview")
+    def preview_upload(case_id):
+        from .voucher_input import parse_voucher_pdf
+        file = request.files.get("file")
+        if file is None or not file.filename:
+            raise ValueError("Chọn một file chứng từ PDF hoặc JSON.")
+        lower = file.filename.lower()
+        if not (lower.endswith(".pdf") or lower.endswith(".json")):
+            raise ValueError("Chế độ xem trước hỗ trợ file chứng từ PDF hoặc JSON.")
+        filename = file.filename.replace("\\", "/").rsplit("/", 1)[-1][:255]
+        raw = file.read()
+        duplicate = repo.is_duplicate_file(case_id, raw)
+        if lower.endswith(".pdf"):
+            parsed = parse_voucher_pdf(raw)
+        else:
+            from .voucher_input import parse_voucher_json
+            parsed = parse_voucher_json(raw)
+        items = []
+        for item in parsed:
+            c = item["canonical"]
+            d, cr = c["debit"], c["credit"]
+            items.append({
+                "docType": c["docType"],
+                "voucherNo": c["voucherNo"],
+                "issueDate": c["issueDate"],
+                "debitBankCode": d["bankCode"],
+                "debitBankName": d.get("bankName"),
+                "debitAccount": d["accountCode"],
+                "debitName": d.get("holderName"),
+                "creditBankCode": cr["bankCode"],
+                "creditBankName": cr.get("bankName"),
+                "creditAccount": cr["accountCode"],
+                "creditName": cr.get("holderName"),
+                "amountMinor": str(c["amount"]),
+                "currency": c["currency"],
+                "amountInWords": c.get("amountInWords"),
+                "remarks": c.get("remarks"),
+                "rawText": item["rawText"],
+                "extractedJson": c,
+            })
+        return jsonify({"filename": filename, "duplicate": duplicate, "vouchers": items})
+
+    @bp.post("/cases/<case_id>/reset-demo")
+    def reset_demo(case_id):
+        singles_dir = Path(__file__).resolve().parents[4] / "mock" / "vouchers" / "big4" / "singles"
+        if not singles_dir.is_dir():
+            singles_dir = Path("/app/mock/vouchers/big4/singles")
+        base_names = [p.name for p in singles_dir.glob("*.pdf")] if singles_dir.is_dir() else []
+        removed = repo.reset_demo_extras(case_id, base_names)
+        return jsonify({"removed": removed})
+
     @bp.post("/cases/<case_id>/imports")
     def upload(case_id):
         file = request.files.get("file")

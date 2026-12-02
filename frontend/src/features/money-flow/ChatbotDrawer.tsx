@@ -315,7 +315,7 @@ export function ChatbotDrawer({
 
           {focusContext && (
             <div className="chatbot-focus-pill">
-              Đang soi: <strong>{focusContext["Đối tượng"] ?? focusContext["Tài khoản"] ?? "Mục đang chọn"}</strong>
+              Đang kiểm tra: <strong>{focusContext["Đối tượng"] ?? focusContext["Tài khoản"] ?? "Mục đang chọn"}</strong>
             </div>
           )}
 
