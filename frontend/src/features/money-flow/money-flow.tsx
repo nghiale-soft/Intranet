@@ -928,7 +928,8 @@ export function MoneyFlow() {
               <span>
                 <strong>Cảnh báo:</strong> {alerts[0].accountLabel ?? alerts[0].accountCode} ·{" "}
                 {amountLabel(alerts[0].incomingVnd, "VND")} vào / {amountLabel(alerts[0].outgoingVnd, "VND")} ra
-                {" "}({alerts[0].evidence.map((e) => e.reference ?? e.id).join(", ")})
+                {" "}({alerts[0].evidence.slice(0, 5).map((e) => e.reference ?? e.id).join(", ")}
+                {alerts[0].evidence.length > 5 ? ` +${alerts[0].evidence.length - 5} CT khác` : ""})
               </span>
               <button type="button" className="link" disabled={busy} onClick={() => openAlert(alerts[0])}>
                 Kiểm tra cụm cảnh báo →

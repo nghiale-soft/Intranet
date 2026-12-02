@@ -364,11 +364,11 @@ export function MoneyGraph({
           hood.addClass("highlighted");
         });
         onNodeRef.current(nodeData);
-        requestAnimationFrame(() => {
-          const targetZoom = Math.min(2.0, Math.max(cy.zoom(), 1.15));
+        setTimeout(() => {
+          cy.resize();
           cy.stop();
-          cy.animate({ center: { eles: node }, zoom: targetZoom }, { duration: 220 });
-        });
+          cy.animate({ fit: { eles: hood, padding: 64 } }, { duration: 220 });
+        }, 60);
       }, 240);
     });
 
