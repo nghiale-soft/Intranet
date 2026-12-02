@@ -4,11 +4,33 @@ from pathlib import Path
 from sqlalchemy import URL
 
 
+def ai_settings():
+    base_url = environ.get("AI_BASE_URL")
+    if not base_url:
+        return None
+    api_key = environ.get("AI_API_KEY")
+    if not api_key and environ.get("AI_API_KEY_FILE"):
+        key_path = Path(environ["AI_API_KEY_FILE"])
+        if key_path.is_file():
+            api_key = key_path.read_text(encoding="utf-8").strip()
+    model = environ.get("AI_MODEL")
+    if not model:
+        raise RuntimeError("Thiếu cấu hình AI: AI_MODEL")
+    return {
+        "base_url": base_url,
+        "api_key": api_key or "none",
+        "model": model,
+        "timeout": float(environ.get("AI_TIMEOUT", "60")),
+    }
+
+
 def database_url():
     url = environ.get("DATABASE_URL")
     if url:
         if not url.startswith("postgresql+psycopg://"):
-            raise RuntimeError("DATABASE_URL phải dùng trình điều khiển postgresql+psycopg.")
+            raise RuntimeError(
+                "DATABASE_URL phải dùng trình điều khiển postgresql+psycopg."
+            )
         return url
     password = environ.get("POSTGRES_PASSWORD")
     if not password and environ.get("POSTGRES_PASSWORD_FILE"):
@@ -21,6 +43,12 @@ def database_url():
         missing.append("POSTGRES_PASSWORD")
     if missing:
         raise RuntimeError("Thiếu cấu hình PostgreSQL: " + ", ".join(missing))
-    return URL.create("postgresql+psycopg", username=environ["POSTGRES_USER"], password=password,
-                      host=environ["POSTGRES_HOST"], port=int(environ["POSTGRES_PORT"]),
-                      database=environ["POSTGRES_DB"], query={"connect_timeout": "15", "sslmode": "disable"})
+    return URL.create(
+        "postgresql+psycopg",
+        username=environ["POSTGRES_USER"],
+        password=password,
+        host=environ["POSTGRES_HOST"],
+        port=int(environ["POSTGRES_PORT"]),
+        database=environ["POSTGRES_DB"],
+        query={"connect_timeout": "15", "sslmode": "disable"},
+    )
