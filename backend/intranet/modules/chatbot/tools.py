@@ -10,8 +10,8 @@ from sqlalchemy import select, text
 from ..money_flow import tables as t
 from .knowledge import search_knowledge
 
-MAX_TOOL_ROWS = 50
-MAX_SQL_ROWS = 100
+MAX_TOOL_ROWS = 25
+MAX_SQL_ROWS = 40
 
 FORBIDDEN_SQL_RE = re.compile(
     r"\b(insert|update|delete|drop|alter|truncate|create|grant|revoke|copy|call|do|execute|vacuum|analyze|cluster|reindex|lock|set|reset|pg_sleep|pg_read_file|pg_ls_dir|lo_import|lo_export)\b",
@@ -143,7 +143,7 @@ def _search_vouchers(engine, case_id: str, args: dict) -> dict:
     bank_code = (args.get("bank_code") or "").strip().upper()
     min_amount = args.get("min_amount")
     max_amount = args.get("max_amount")
-    limit = min(MAX_TOOL_ROWS, max(1, int(args.get("limit") or 20)))
+    limit = min(MAX_TOOL_ROWS, max(1, int(args.get("limit") or 12)))
 
     q = select(
         t.vouchers.c.voucher_no,

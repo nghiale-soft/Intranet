@@ -5,9 +5,9 @@ Không import Flask, ORM hay SDK AI (đúng nguyên tắc domain trong tài li�
 
 MAX_MESSAGES = 10
 MAX_CONTENT = 4000
-MAX_ALERTS = 6
-MAX_EVIDENCE = 3
-MAX_TRANSFERS = 5
+MAX_ALERTS = 3
+MAX_EVIDENCE = 2
+MAX_TRANSFERS = 3
 
 SYSTEM_PROMPT = """Bạn là Trợ lý AI Phân tích Dòng tiền & Nghiệp vụ QLTT của VietinBank.
 - Trả lời dựa trên dữ liệu hồ sơ thực tế trong thẻ <du_lieu_ho_so>, kết quả tra cứu từ các công cụ DB (list_vouchers, account_stats, alert_checklist, law_search, run_sql) và cơ sở quy định trong thẻ <kien_thuc_nghiep_vu>.
@@ -110,8 +110,8 @@ def build_context(
                 )
         top_v = voucher_summary.get("topVouchers") or []
         if top_v:
-            lines += ["", "Top Ủy nhiệm chi giá trị lớn:"]
-            for v in top_v[:3]:
+            lines += ["", "Top Ủy nhiệm chi tiêu biểu:"]
+            for v in top_v[:2]:
                 lines.append(
                     f"- {text(v['voucher_no'], 30)} [{v['debit_bank_code']}]: "
                     f"{text(v['debit_name'], 40)} → {text(v['credit_name'], 40)}, "
@@ -134,7 +134,7 @@ def build_context(
         lines += ["", "</du_lieu_ho_so>", "", "<kien_thuc_nghiep_vu>"]
         for hit in knowledge_hits:
             lines.append(
-                f"- [{hit['docCode']} · {hit['articleRef']}] {hit['title']}: {hit['content']}"
+                f"- [{hit['docCode']} · {hit['articleRef']}] {hit['title']}: {text(hit['content'], 350)}"
             )
     return "\n".join(lines)
 
