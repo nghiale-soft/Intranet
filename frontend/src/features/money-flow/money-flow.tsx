@@ -132,9 +132,29 @@ export function MoneyFlow() {
 
   const [networks, setNetworks] = useState<NetworkCluster[]>([]);
   const [activeNetworkId, setActiveNetworkId] = useState<string>("ALL");
+  const [graphViewMode, setGraphViewMode] = useState<"list" | "canvas">("list");
+  const [netQuery, setNetQuery] = useState("");
+  const [netFilter, setNetFilter] = useState<"all" | "suspect" | "clean">("all");
+  const [netPage, setNetPage] = useState(1);
   const [graphBankFilter, setGraphBankFilter] = useState<string>("ALL");
   const [graphMinAmount, setGraphMinAmount] = useState<string>("");
   const [rebuildOpen, setRebuildOpen] = useState(false);
+
+  const filteredNetworks = useMemo(() => {
+    const q = netQuery.trim().toLowerCase();
+    return networks.filter((n) => {
+      if (netFilter === "suspect" && n.isClean) return false;
+      if (netFilter === "clean" && !n.isClean) return false;
+      if (!q) return true;
+      return n.label.toLowerCase().includes(q) || n.title.toLowerCase().includes(q) || n.patternType.toLowerCase().includes(q);
+    });
+  }, [networks, netQuery, netFilter]);
+
+  const netTotalPages = Math.max(1, Math.ceil(filteredNetworks.length / 10));
+  const pagedNetworks = useMemo(
+    () => filteredNetworks.slice((netPage - 1) * 10, netPage * 10),
+    [filteredNetworks, netPage],
+  );
 
   async function loadAll(id: string) {
     const [data, notices, clusterList, voucherList, netRes] = await Promise.all([
@@ -272,6 +292,7 @@ export function MoneyFlow() {
       if (end) params.set("to", end);
       setGraph(await request<GraphData>(`/cases/${caseId}/graph?${params}`));
       setActiveNetworkId(net ? net.id : "ALL");
+      setGraphViewMode("canvas");
       setAppliedFocus("");
       setFocus("");
       setGraphScopeLabel(net ? net.label : "");
@@ -316,6 +337,7 @@ export function MoneyFlow() {
       const notice = await request<Alert>(`/cases/${caseId}/alerts/${alert.id}`);
       const data = await request<GraphData>(`/cases/${caseId}/graph?alertId=${notice.id}`);
       setGraph(data);
+      setGraphViewMode("canvas");
       setAppliedFocus("");
       setFocus("");
       setGraphScopeLabel(`5 GD cảnh báo · ${notice.accountLabel ?? notice.accountCode}`);
@@ -1093,10 +1115,171 @@ export function MoneyFlow() {
         </section>
       )}
 
-      {caseId && tab === "graph" && (
+      {caseId && tab === "graph" && graphViewMode === "list" && (
+        <section aria-labelledby="networks-list-heading">
+          <div className="graph-section-head">
+            <div>
+              <h2 id="networks-list-heading">Danh sách Lưới Giao dịch ({filteredNetworks.length}/{networks.length})</h2>
+              <p className="muted-text" style={{ margin: "2px 0 0" }}>
+                Hệ thống tự động tách thành các lưới độc lập bằng thuật toán Union-Find. Click một lưới để mở sơ đồ dòng tiền chi tiết.
+              </p>
+            </div>
+            <div className="graph-mode-btns">
+              <button type="button" className="btn-outline" disabled={busy} onClick={() => setRebuildOpen(true)}>
+                Tạo lại lưới giao dịch
+              </button>
+              <button type="button" className="btn-secondary" disabled={busy} onClick={() => selectNetwork(null)}>
+                Xem toàn bộ mạng lưới
+              </button>
+            </div>
+          </div>
+
+          {networks.length > 0 && (
+            <div className="intake-charts-grid" style={{ marginTop: 0, marginBottom: 14 }}>
+              <div className="intake-chart-card">
+                <h3>Thống kê Lưới theo Trạng thái &amp; Mẫu hình</h3>
+                <div className="risk-stack-bar">
+                  <div
+                    className="risk-seg risk-high"
+                    style={{ width: `${(networks.filter((n) => !n.isClean).length / Math.max(1, networks.length)) * 100}%` }}
+                  />
+                  <div
+                    className="risk-seg risk-ok"
+                    style={{ width: `${(networks.filter((n) => n.isClean).length / Math.max(1, networks.length)) * 100}%` }}
+                  />
+                </div>
+                <div className="risk-legend-grid">
+                  <div className="risk-legend-item">
+                    <span className="dot" style={{ background: "#ff4d4f" }} />
+                    <span>Lưới có dấu hiệu nghi ngờ</span>
+                    <strong>{networks.filter((n) => !n.isClean).length} lưới</strong>
+                  </div>
+                  <div className="risk-legend-item">
+                    <span className="dot" style={{ background: "#52c41a" }} />
+                    <span>Lưới giao dịch sạch / bình thường</span>
+                    <strong>{networks.filter((n) => n.isClean).length} lưới</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div className="intake-chart-card">
+                <h3>Top Lưới theo Quy mô Dòng tiền</h3>
+                <div className="bank-bars-list">
+                  {(() => {
+                    const topNets = [...networks].sort((a, b) => Number(b.totalVolumeVnd) - Number(a.totalVolumeVnd)).slice(0, 5);
+                    const maxVol = Math.max(1, ...topNets.map((x) => Number(x.totalVolumeVnd)));
+                    return topNets.map((n) => (
+                      <div key={n.id} className="bank-bar-row">
+                        <div className="bank-bar-label">
+                          <span>{n.label}</span>
+                          <strong>{(Number(n.totalVolumeVnd) / 1_000_000_000).toFixed(1)} tỷ</strong>
+                        </div>
+                        <div className="bank-bar-track">
+                          <div
+                            className="bank-bar-fill"
+                            style={{
+                              width: `${Math.max(4, Math.round((Number(n.totalVolumeVnd) / maxVol) * 100))}%`,
+                              backgroundColor: n.isClean ? "#52c41a" : "#0253c6",
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ));
+                  })()}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="vouchers-toolbar" style={{ marginBottom: 10 }}>
+            <div className="bank-pills">
+              <button type="button" className={netFilter === "all" ? "" : "btn-secondary"} onClick={() => { setNetFilter("all"); setNetPage(1); }}>
+                Tất cả ({networks.length})
+              </button>
+              <button type="button" className={netFilter === "suspect" ? "" : "btn-secondary"} onClick={() => { setNetFilter("suspect"); setNetPage(1); }}>
+                Có cảnh báo ({networks.filter((n) => !n.isClean).length})
+              </button>
+              <button type="button" className={netFilter === "clean" ? "" : "btn-secondary"} onClick={() => { setNetFilter("clean"); setNetPage(1); }}>
+                Sạch ({networks.filter((n) => n.isClean).length})
+              </button>
+            </div>
+            <input
+              type="search"
+              placeholder="Tìm tên lưới hoặc mẫu hình..."
+              value={netQuery}
+              onChange={(e) => { setNetQuery(e.target.value); setNetPage(1); }}
+            />
+          </div>
+
+          <div className="vouchers-table-wrap">
+            <table className="edms-table">
+              <thead>
+                <tr>
+                  <th>Tên Lưới</th>
+                  <th>Số nút</th>
+                  <th>Số GD</th>
+                  <th>Tổng dòng tiền</th>
+                  <th>Cảnh báo</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedNetworks.map((net) => (
+                  <tr key={net.id} onClick={() => selectNetwork(net)} style={{ cursor: "pointer" }}>
+                    <td><strong>{net.label}</strong></td>
+                    <td>{net.nodeCount}</td>
+                    <td>{net.edgeCount}</td>
+                    <td><strong>{amountLabel(net.totalVolumeVnd, "VND")}</strong></td>
+                    <td>{net.alertCount} TK</td>
+                    <td>
+                      <span className={net.isClean ? "badge-ok" : "badge-danger"}>
+                        {net.isClean ? "Sạch" : "Nghi ngờ"}
+                      </span>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          selectNetwork(net);
+                        }}
+                      >
+                        Mở sơ đồ →
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {netTotalPages > 1 && (
+            <div className="action-row" style={{ justifyContent: "flex-end" }}>
+              <button type="button" className="btn-secondary btn-sm" disabled={netPage <= 1} onClick={() => setNetPage((p) => p - 1)}>
+                ← Trước
+              </button>
+              <span className="muted-text" style={{ margin: "6px 8px" }}>Trang {netPage}/{netTotalPages}</span>
+              <button type="button" className="btn-secondary btn-sm" disabled={netPage >= netTotalPages} onClick={() => setNetPage((p) => p + 1)}>
+                Sau →
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {caseId && tab === "graph" && graphViewMode === "canvas" && (
         <section aria-labelledby="graph-heading">
           <div className="graph-section-head">
-            <h2 id="graph-heading">Biểu đồ mạng lưới dòng tiền</h2>
+            <div className="mf-header-actions">
+              <button type="button" className="btn-secondary btn-sm" onClick={() => setGraphViewMode("list")}>
+                ← Danh sách Lưới ({networks.length})
+              </button>
+              <h2 id="graph-heading" style={{ margin: 0 }}>
+                {graphScopeLabel || "Toàn bộ mạng lưới dòng tiền"}
+              </h2>
+            </div>
             <div className="graph-mode-btns">
               <button
                 type="button"
@@ -1126,29 +1309,6 @@ export function MoneyFlow() {
               )}
             </div>
           </div>
-
-          {networks.length > 0 && (
-            <div className="network-switcher" aria-label="Danh sách lưới giao dịch đã tách">
-              {networks.map((net) => {
-                const isSel = activeNetworkId === net.id;
-                return (
-                  <button
-                    key={net.id}
-                    type="button"
-                    disabled={busy}
-                    className={`network-pill ${isSel ? "is-active" : ""} ${net.isClean ? "is-clean" : "is-suspect"}`}
-                    onClick={() => selectNetwork(net)}
-                  >
-                    <strong>{net.label}</strong>
-                    <span>
-                      {net.nodeCount} nút · {net.edgeCount} GD ·{" "}
-                      {net.isClean ? "Sạch" : `${net.alertCount} cảnh báo`}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
 
           {alerts[0] && (
             <div className="alert-strip">
