@@ -22,7 +22,7 @@ COMMENT_RE = re.compile(r"(--|/\*|\*/)")
 DB_SCHEMA_SUMMARY = (
     "Tables (filter case_id=:case_id): "
     "accounts(id,case_id,bank_code,account_code,display_name); "
-    "transfers(id,case_id,sender,receiver,amount,currency,occurred_at,reference,status); "
+    "transfers(id,case_id,sender,receiver,amount,currency,occurred_at,reference,status) [sender/receiver=accounts.id UUID, NOT account_code]; "
     "payment_vouchers(id,case_id,voucher_no,issue_date,debit_bank_code,debit_account,debit_name,credit_bank_code,credit_account,credit_name,amount,remarks); "
     "alerts(id,case_id,account_id,rule_id,incoming,outgoing,counterparty_count,status); "
     "bank_mappings(source_bank_code,bank_code,branch_name,account_prefix)."

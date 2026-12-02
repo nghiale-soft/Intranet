@@ -1,7 +1,11 @@
 from collections.abc import Iterator
+import re
+import time
 from typing import Protocol
 
 from openai import OpenAI
+
+RETRY_AFTER_RE = re.compile(r"try again in ([\d.]+)s", re.IGNORECASE)
 
 
 class AiClient(Protocol):
@@ -18,7 +22,7 @@ class OpenAICompatibleClient:
     def complete_with_tools(self, messages: list[dict], tools: list[dict]) -> dict:
         last_err = None
         working = list(messages)
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 response = self.client.chat.completions.create(
                     model=self.model,
@@ -45,7 +49,13 @@ class OpenAICompatibleClient:
                 }
             except Exception as err:
                 last_err = err
-                if "tool_use_failed" in str(err) and attempt == 0:
+                err_str = str(err)
+                if "rate_limit_exceeded" in err_str and attempt < 2:
+                    m = RETRY_AFTER_RE.search(err_str)
+                    wait_s = min(12.0, float(m.group(1)) + 0.6) if m else 4.0
+                    time.sleep(wait_s)
+                    continue
+                if "tool_use_failed" in err_str and attempt < 2:
                     names = ", ".join(t["function"]["name"] for t in tools)
                     working = [
                         *working,
