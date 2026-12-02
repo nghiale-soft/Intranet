@@ -538,21 +538,26 @@ export function MoneyFlow() {
               <>
                 <hr className="section-divider" />
                 <div className="card-head">
-                  <h3>Tải lên chứng từ Ủy nhiệm chi (PDF / JSON)</h3>
-                  <a href={apiUrl("/demo-sample.pdf")} className="link">
-                    Tải file mẫu CHUNG_TU_DEMO.pdf ↓
-                  </a>
+                  <h3>Tải lên chứng từ Ủy nhiệm chi (PDF / Ảnh / JSON)</h3>
+                  <div className="mf-header-actions">
+                    <a href={apiUrl("/demo-sample.pdf")} className="link">
+                      Tải mẫu 1: CHUNG_TU_DEMO.pdf (PDF ảnh) ↓
+                    </a>
+                    <a href={apiUrl("/demo-sample-2.png")} className="link">
+                      Tải mẫu 2: CHUNG_TU_DEMO_2.png (Ảnh PNG) ↓
+                    </a>
+                  </div>
                 </div>
                 <p className="muted-text">
-                  Hỗ trợ tự nhận diện mẫu <strong>VietinBank, Vietcombank, BIDV, Agribank</strong>, bóc Raw Text bằng <code>pypdf</code>. Khi chọn file, hệ thống sẽ hiển thị bản xem trước thông tin để xác nhận trước khi lưu PostgreSQL.
+                  Hỗ trợ tự nhận diện mẫu <strong>VietinBank, Vietcombank, BIDV, Agribank</strong>: PDF chữ bóc qua <code>pypdf</code>, PDF ảnh scan và file ảnh (<code>.png</code>, <code>.jpg</code>...) tự động gọi <strong>OCR MCP</strong> (<code>doc_type=&quot;unc&quot;</code>).
                 </p>
                 <form onSubmit={previewImportFiles} className="inline-form">
                   <label>
-                    Chọn 1 hoặc nhiều file chứng từ (PDF, JSON)
+                    Chọn 1 hoặc nhiều file chứng từ (PDF, PNG/JPG, JSON)
                     <input
                       type="file"
                       name="files"
-                      accept=".pdf,.json,application/pdf,application/json"
+                      accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.json,application/pdf,image/*,application/json"
                       multiple
                       required
                     />

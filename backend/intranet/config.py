@@ -24,6 +24,22 @@ def ai_settings():
     }
 
 
+def ocr_settings():
+    base_url = (environ.get("OCR_MCP_URL") or "").strip().rstrip("/")
+    if not base_url:
+        return None
+    token = (environ.get("OCR_MCP_TOKEN") or "").strip()
+    if not token and environ.get("OCR_MCP_TOKEN_FILE"):
+        key_path = Path(environ["OCR_MCP_TOKEN_FILE"])
+        if key_path.is_file():
+            token = key_path.read_text(encoding="utf-8").strip()
+    return {
+        "base_url": base_url,
+        "token": token,
+        "timeout": float(environ.get("OCR_MCP_TIMEOUT", "1200")),
+    }
+
+
 def database_url():
     url = environ.get("DATABASE_URL")
     if url:

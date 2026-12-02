@@ -7,6 +7,7 @@ Bộ tài liệu cho bốn cụm chức năng đầu của phần II trong bản
 - [Phạm vi](product/scope.md) là danh mục bốn chức năng.
 - [Nghiệp vụ phân tích dòng tiền](requirements/02-dong-tien.md) ghi luồng đã xác nhận và quyết định còn mở.
 - [Luồng dữ liệu](architecture/02-luong-du-lieu.md) mô tả ranh giới giữa OCR, SQL, Cytoscape và AI.
+- [Tích hợp OCR MCP (VietinBank)](architecture/ocr-mcp-integration.md) đặc tả endpoint, 11 tool MCP, `doc_type=unc`, giới hạn và cấu hình `.env` chuyển đổi môi trường.
 - [Source tree và kiến trúc backend](architecture/02-kien-truc-ma-nguon.md) ghi kiến trúc backend đã duyệt và cấu trúc mã nguồn dự kiến.
 - [Mô hình PostgreSQL](architecture/02-mo-hinh-postgresql.md) liệt kê bảng, khóa và các tình huống đối soát.
 - [Hợp đồng dữ liệu nháp](architecture/02-hop-dong-du-lieu.md) quy định cách giữ bút toán nguồn, ghép hai phía và dựng graph.

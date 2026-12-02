@@ -8,7 +8,8 @@ from flask import Blueprint, jsonify, request, send_file
 import pypdfium2 as pdfium
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from .application import import_json, import_pdf, import_xml
+from .application import import_image, import_json, import_pdf, import_xml
+from .voucher_input import is_image_filename
 
 
 @lru_cache(maxsize=256)
@@ -109,20 +110,32 @@ def create_blueprint(repo):
             raise LookupError("Không tìm thấy file CHUNG_TU_DEMO.pdf.")
         return send_file(sample, mimetype="application/pdf", as_attachment=True, download_name="CHUNG_TU_DEMO.pdf", max_age=0)
 
+    @bp.get("/demo-sample-2.png")
+    def demo_sample_2_png():
+        sample = Path(__file__).resolve().parents[4] / "mock" / "vouchers" / "big4" / "CHUNG_TU_DEMO_2.png"
+        if not sample.is_file():
+            sample = Path("/app/mock/vouchers/big4/CHUNG_TU_DEMO_2.png")
+        if not sample.is_file():
+            raise LookupError("Không tìm thấy file CHUNG_TU_DEMO_2.png.")
+        return send_file(sample, mimetype="image/png", as_attachment=True, download_name="CHUNG_TU_DEMO_2.png", max_age=0)
+
     @bp.post("/cases/<case_id>/imports/preview")
     def preview_upload(case_id):
-        from .voucher_input import parse_voucher_pdf
+        from .voucher_input import parse_voucher_image, parse_voucher_pdf
         file = request.files.get("file")
         if file is None or not file.filename:
-            raise ValueError("Chọn một file chứng từ PDF hoặc JSON.")
+            raise ValueError("Chọn một file chứng từ PDF, ảnh hoặc JSON.")
         lower = file.filename.lower()
-        if not (lower.endswith(".pdf") or lower.endswith(".json")):
-            raise ValueError("Chế độ xem trước hỗ trợ file chứng từ PDF hoặc JSON.")
+        is_img = is_image_filename(lower)
+        if not (lower.endswith(".pdf") or lower.endswith(".json") or is_img):
+            raise ValueError("Chế độ xem trước hỗ trợ file chứng từ PDF, ảnh (.png/.jpg...) hoặc JSON.")
         filename = file.filename.replace("\\", "/").rsplit("/", 1)[-1][:255]
         raw = file.read()
         duplicate = repo.is_duplicate_file(case_id, raw)
         if lower.endswith(".pdf"):
-            parsed = parse_voucher_pdf(raw)
+            parsed = parse_voucher_pdf(raw, filename=filename)
+        elif is_img:
+            parsed = parse_voucher_image(filename, raw)
         else:
             from .voucher_input import parse_voucher_json
             parsed = parse_voucher_json(raw)
@@ -164,14 +177,17 @@ def create_blueprint(repo):
     def upload(case_id):
         file = request.files.get("file")
         if file is None or not file.filename:
-            raise ValueError("Chọn một file PDF, JSON hoặc XML.")
+            raise ValueError("Chọn một file PDF, ảnh, JSON hoặc XML.")
         lower = file.filename.lower()
-        if not (lower.endswith(".xml") or lower.endswith(".pdf") or lower.endswith(".json")):
-            raise ValueError("Chỉ hỗ trợ file chứng từ/sao kê PDF, JSON hoặc XML.")
+        is_img = is_image_filename(lower)
+        if not (lower.endswith(".xml") or lower.endswith(".pdf") or lower.endswith(".json") or is_img):
+            raise ValueError("Chỉ hỗ trợ file chứng từ/sao kê PDF, ảnh, JSON hoặc XML.")
         filename = file.filename.replace("\\", "/").rsplit("/", 1)[-1][:255]
         raw = file.read()
         if lower.endswith(".pdf"):
             result = import_pdf(repo, case_id, filename, raw)
+        elif is_img:
+            result = import_image(repo, case_id, filename, raw)
         elif lower.endswith(".json"):
             result = import_json(repo, case_id, filename, raw)
         else:
@@ -199,10 +215,20 @@ def create_blueprint(repo):
     @bp.get("/cases/<case_id>/imports/<import_id>/preview.png")
     def preview_png(case_id, import_id):
         filename, content = repo.source_file(case_id, import_id)
-        if not filename.lower().endswith(".pdf"):
-            raise ValueError("Chỉ hỗ trợ xem trước ảnh cho file PDF.")
-        digest = hashlib.sha256(content).hexdigest()
-        png_bytes = _render_pdf_preview_png(digest, content)
+        lower = filename.lower()
+        if lower.endswith(".pdf"):
+            digest = hashlib.sha256(content).hexdigest()
+            png_bytes = _render_pdf_preview_png(digest, content)
+        elif is_image_filename(lower):
+            if lower.endswith(".png"):
+                png_bytes = content
+            else:
+                from PIL import Image
+                out = BytesIO()
+                Image.open(BytesIO(content)).convert("RGB").save(out, format="PNG", optimize=True)
+                png_bytes = out.getvalue()
+        else:
+            raise ValueError("Chỉ hỗ trợ xem trước ảnh cho file PDF hoặc file ảnh.")
         response = send_file(
             BytesIO(png_bytes),
             mimetype="image/png",

@@ -10,6 +10,9 @@ x-backend-env: &backend-env
   AI_API_KEY: ${AI_API_KEY:-}
   AI_MODEL: ${AI_MODEL:-}
   AI_TIMEOUT: ${AI_TIMEOUT:-60}
+  OCR_MCP_URL: ${OCR_MCP_URL:-http://ocr-mcp-demo:8000/litellm/hackathon/ocr}
+  OCR_MCP_TOKEN: ${OCR_MCP_TOKEN:-hk_demo_local}
+  OCR_MCP_TIMEOUT: ${OCR_MCP_TIMEOUT:-1200}
 
 services:
   postgres:
@@ -60,10 +63,26 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      ocr-mcp-demo:
+        condition: service_healthy
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5500/health', timeout=3)"]
       interval: 5s
       timeout: 4s
+      retries: 10
+
+  ocr-mcp-demo:
+    image: intranet-qltt-ocr-demo:demo
+    container_name: intranet-qltt-ocr-demo
+    restart: unless-stopped
+    build:
+      context: ./ocr-mcp-demo
+    environment:
+      OCR_MCP_TOKEN: ${OCR_MCP_TOKEN:-hk_demo_local}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/litellm/hackathon/ocr/health', timeout=3)"]
+      interval: 5s
+      timeout: 3s
       retries: 10
 
   frontend:

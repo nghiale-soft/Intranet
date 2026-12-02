@@ -6,6 +6,11 @@ import re
 from pypdf import PdfReader
 
 MIN_DIGITAL_TEXT_CHARS = 60
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp")
+
+
+def is_image_filename(filename: str) -> bool:
+    return filename.lower().endswith(IMAGE_EXTENSIONS)
 
 VOUCHER_NO_RE = re.compile(
     r"(?:Số\s*\(No\.\)|Số\s*\(Ref\)|Số/No|Số\s*/\s*No|Số chứng từ\s*\(Ref No\.\)):\s*(?P<no>[^\s|\n]+)"
@@ -91,6 +96,8 @@ def is_voucher_pdf(content: bytes) -> bool:
         first = (reader.pages[0].extract_text() or "") if reader.pages else ""
     except Exception:
         return False
+    if len(first.strip()) < MIN_DIGITAL_TEXT_CHARS:
+        return True
     upper = first.upper()
     return "ỦY NHIỆM CHI" in upper or "PAYMENT ORDER" in upper
 
@@ -111,8 +118,13 @@ def parse_voucher_page_text(raw_text: str) -> dict:
 
     if template_bank == "VIETINBANK":
         vtb_banks = VTB_WITH_BANK_RE.findall(raw_text)
-        d_bank_raw = vtb_banks[0] if len(vtb_banks) >= 1 else None
-        c_bank_raw = vtb_banks[1] if len(vtb_banks) >= 2 else None
+        if len(vtb_banks) >= 2:
+            d_bank_raw, c_bank_raw = vtb_banks[0], vtb_banks[1]
+        else:
+            db_m = DEBIT_BANK_RE.search(raw_text)
+            cb_m = CREDIT_BANK_RE.search(raw_text)
+            d_bank_raw = db_m.group("bank") if db_m else (vtb_banks[0] if len(vtb_banks) >= 1 else None)
+            c_bank_raw = cb_m.group("bank") if cb_m else None
     else:
         db_m = DEBIT_BANK_RE.search(raw_text)
         cb_m = CREDIT_BANK_RE.search(raw_text)
@@ -171,14 +183,79 @@ def parse_voucher_page_text(raw_text: str) -> dict:
     return {"canonical": canonical, "rawText": raw_text.strip(), "occurredAt": when}
 
 
-def parse_voucher_pdf(content: bytes) -> list[dict]:
+def parse_voucher_ocr_result(raw_text: str, fields: dict) -> dict:
+    try:
+        return parse_voucher_page_text(raw_text)
+    except ValueError:
+        pass
+    voucher_no = (fields.get("voucher_no") or "").strip()
+    issue_date_str = (fields.get("issue_date") or "").strip()
+    d_name = (fields.get("debit_name") or "").strip()
+    d_acc = (fields.get("debit_account") or "").strip()
+    d_bank_raw = (fields.get("debit_bank") or fields.get("debit_bank_code") or "").strip()
+    c_name = (fields.get("credit_name") or "").strip()
+    c_acc = (fields.get("credit_account") or "").strip()
+    c_bank_raw = (fields.get("credit_bank") or fields.get("credit_bank_code") or "").strip()
+    amt_raw = str(fields.get("amount") or "").strip()
+    if not (voucher_no and issue_date_str and d_name and d_acc and d_bank_raw and c_name and c_acc and c_bank_raw and amt_raw):
+        raise ValueError("OCR MCP không bóc tách đủ các trường bắt buộc của Ủy nhiệm chi.")
+    when = datetime.fromisoformat(issue_date_str)
+    if when.utcoffset() is None:
+        raise ValueError("Ngày chứng từ OCR phải có múi giờ.")
+    d_bank_code, d_bank_name = _parse_bank(d_bank_raw)
+    c_bank_code, c_bank_name = _parse_bank(c_bank_raw)
+    amount = _parse_int(amt_raw)
+    canonical = {
+        "docType": "PAYMENT_ORDER",
+        "templateBank": _detect_bank_template(raw_text),
+        "voucherNo": voucher_no,
+        "issueDate": issue_date_str,
+        "debit": {
+            "bankCode": d_bank_code,
+            "bankName": d_bank_name,
+            "accountCode": d_acc,
+            "holderName": d_name,
+            "address": None,
+        },
+        "credit": {
+            "bankCode": c_bank_code,
+            "bankName": c_bank_name,
+            "accountCode": c_acc,
+            "holderName": c_name,
+            "address": None,
+            "idNumber": None,
+        },
+        "amount": amount,
+        "currency": "VND",
+        "amountInWords": fields.get("amount_in_words"),
+        "feeType": "EXCLUDING",
+        "feeAmount": 5500,
+        "remarks": fields.get("remarks"),
+    }
+    return {"canonical": canonical, "rawText": raw_text.strip(), "occurredAt": when}
+
+
+def parse_voucher_image(filename: str, content: bytes) -> list[dict]:
+    from .ocr_mcp import OcrMcpClient
+
+    ocr_res = OcrMcpClient.from_env().extract_unc(filename, content)
+    return [parse_voucher_ocr_result(ocr_res["rawText"], ocr_res["fields"])]
+
+
+def parse_voucher_pdf(content: bytes, filename: str = "voucher.pdf") -> list[dict]:
     try:
         reader = PdfReader(BytesIO(content))
     except Exception as exc:
         raise ValueError("File PDF chứng từ không hợp lệ hoặc bị hỏng.") from exc
     if not reader.pages:
         raise ValueError("File PDF không có trang nào.")
-    return [parse_voucher_page_text(page.extract_text() or "") for page in reader.pages]
+    texts = [(page.extract_text() or "") for page in reader.pages]
+    if any(len(t.strip()) < MIN_DIGITAL_TEXT_CHARS for t in texts):
+        from .ocr_mcp import OcrMcpClient
+
+        ocr_res = OcrMcpClient.from_env().extract_unc(filename, content)
+        return [parse_voucher_ocr_result(ocr_res["rawText"], ocr_res["fields"])]
+    return [parse_voucher_page_text(t) for t in texts]
 
 
 def parse_voucher_json(content: bytes) -> list[dict]:
