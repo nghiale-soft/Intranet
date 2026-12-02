@@ -638,93 +638,95 @@ export function MoneyFlow() {
       )}
 
       {caseId && tab === "graph" && (
-        <div className={`workspace ${selectedNode || selectedEdgeGroup ? "has-inspector" : ""}`}>
-          <section aria-labelledby="graph-heading">
-            <div className="graph-section-head">
-              <h2 id="graph-heading">Biểu đồ mạng lưới dòng tiền</h2>
-              <div className="graph-mode-btns">
-                <button type="button" className="btn-secondary" disabled={busy} onClick={showFullNetwork}>
-                  Toàn bộ mạng lưới
+        <section aria-labelledby="graph-heading">
+          <div className="graph-section-head">
+            <h2 id="graph-heading">Biểu đồ mạng lưới dòng tiền</h2>
+            <div className="graph-mode-btns">
+              <button type="button" className="btn-secondary" disabled={busy} onClick={showFullNetwork}>
+                Toàn bộ mạng lưới
+              </button>
+              {alerts[0] && (
+                <button type="button" className="btn-secondary" disabled={busy} onClick={() => openAlert(alerts[0])}>
+                  Chỉ xem 5 GD cảnh báo
                 </button>
-                {alerts[0] && (
-                  <button type="button" className="btn-secondary" disabled={busy} onClick={() => openAlert(alerts[0])}>
-                    Chỉ xem 5 GD cảnh báo
-                  </button>
-                )}
+              )}
+            </div>
+          </div>
+
+          {alerts[0] && (
+            <div className="alert-strip">
+              <span>
+                <strong>Cảnh báo:</strong> {alerts[0].accountLabel ?? alerts[0].accountCode} ·{" "}
+                {amountLabel(alerts[0].incomingVnd, "VND")} vào / {amountLabel(alerts[0].outgoingVnd, "VND")} ra
+                {" "}({alerts[0].evidence.map((e) => e.reference ?? e.id).join(", ")})
+              </span>
+              <button type="button" className="link" disabled={busy} onClick={() => openAlert(alerts[0])}>
+                Soi cụm cảnh báo →
+              </button>
+            </div>
+          )}
+
+          <form className="filters" onSubmit={filterGraph}>
+            <label>
+              Tài khoản
+              <select value={focus} onChange={(e) => setFocus(e.target.value)}>
+                <option value="">Tất cả tài khoản</option>
+                {accounts.map(({ data }) => (
+                  <option key={data.id} value={data.id}>
+                    {data.label} · {data.accountCode} {data.bankCode ? `(${data.bankCode})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Từ ngày
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label>
+              Đến ngày
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            </label>
+            <label>
+              Số chặng
+              <input type="number" min={1} max={8} value={depth} onChange={(e) => setDepth(e.target.value)} />
+            </label>
+            <button disabled={busy}>Lọc</button>
+          </form>
+
+          {graph.meta.truncated && <p className="error">Kết quả đã đạt giới hạn. Hãy thu hẹp phạm vi.</p>}
+
+          <div className={`workspace ${selectedNode || selectedEdgeGroup ? "has-inspector" : ""}`}>
+            <div className="graph-col">
+              {graph.elements.nodes.length > 0 ? (
+                <MoneyGraph
+                  graph={graph}
+                  focus={appliedFocus}
+                  evidence={active?.evidence.map((e) => e.id) ?? []}
+                  alertAccountCodes={alertAccountCodes}
+                  onSelectNode={(node) => {
+                    setSelectedNode(node);
+                    setSelectedEdgeGroup(null);
+                    setDetail(null);
+                  }}
+                  onSelectEdgeGroup={(group) => {
+                    setSelectedEdgeGroup(group);
+                    setSelectedNode(null);
+                    setDetail(null);
+                  }}
+                />
+              ) : (
+                <p>Chưa có giao dịch theo phạm vi đang xem.</p>
+              )}
+
+              <div className="legend-row">
+                <span><i className="dot dot-vtb" />VietinBank</span>
+                <span><i className="dot dot-vcb" />Vietcombank</span>
+                <span><i className="dot dot-bidv" />BIDV</span>
+                <span><i className="dot dot-agr" />Agribank</span>
+                <span><i className="dot dot-ev" />Bằng chứng cảnh báo</span>
+                <span>· Click Node hoặc Mũi tên để Zoom &amp; xem Chứng từ PDF</span>
               </div>
             </div>
-
-            {alerts[0] && (
-              <div className="alert-strip">
-                <span>
-                  <strong>Cảnh báo:</strong> {alerts[0].accountLabel ?? alerts[0].accountCode} ·{" "}
-                  {amountLabel(alerts[0].incomingVnd, "VND")} vào / {amountLabel(alerts[0].outgoingVnd, "VND")} ra
-                  {" "}({alerts[0].evidence.map((e) => e.reference ?? e.id).join(", ")})
-                </span>
-                <button type="button" className="link" disabled={busy} onClick={() => openAlert(alerts[0])}>
-                  Soi cụm cảnh báo →
-                </button>
-              </div>
-            )}
-
-            <form className="filters" onSubmit={filterGraph}>
-              <label>
-                Tài khoản
-                <select value={focus} onChange={(e) => setFocus(e.target.value)}>
-                  <option value="">Tất cả tài khoản</option>
-                  {accounts.map(({ data }) => (
-                    <option key={data.id} value={data.id}>
-                      {data.label} · {data.accountCode} {data.bankCode ? `(${data.bankCode})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Từ ngày
-                <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-              </label>
-              <label>
-                Đến ngày
-                <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-              </label>
-              <label>
-                Số chặng
-                <input type="number" min={1} max={8} value={depth} onChange={(e) => setDepth(e.target.value)} />
-              </label>
-              <button disabled={busy}>Lọc</button>
-            </form>
-
-            {graph.meta.truncated && <p className="error">Kết quả đã đạt giới hạn. Hãy thu hẹp phạm vi.</p>}
-            {graph.elements.nodes.length > 0 ? (
-              <MoneyGraph
-                graph={graph}
-                focus={appliedFocus}
-                evidence={active?.evidence.map((e) => e.id) ?? []}
-                alertAccountCodes={alertAccountCodes}
-                onSelectNode={(node) => {
-                  setSelectedNode(node);
-                  setSelectedEdgeGroup(null);
-                  setDetail(null);
-                }}
-                onSelectEdgeGroup={(group) => {
-                  setSelectedEdgeGroup(group);
-                  setSelectedNode(null);
-                  setDetail(null);
-                }}
-              />
-            ) : (
-              <p>Chưa có giao dịch theo phạm vi đang xem.</p>
-            )}
-
-            <div className="legend-row">
-              <span><i className="dot dot-vtb" />VietinBank</span>
-              <span><i className="dot dot-vcb" />Vietcombank</span>
-              <span><i className="dot dot-bidv" />BIDV</span>
-              <span><i className="dot dot-agr" />Agribank</span>
-              <span><i className="dot dot-ev" />Bằng chứng cảnh báo</span>
-              <span>· Click Node hoặc Mũi tên để Zoom &amp; xem Chứng từ PDF</span>
-            </div>
-          </section>
 
           {(selectedNode || selectedEdgeGroup) && (
             <aside className="inspector-panel">
@@ -815,7 +817,8 @@ export function MoneyFlow() {
               ) : null}
             </aside>
           )}
-        </div>
+          </div>
+        </section>
       )}
 
       {pdfModal && (
