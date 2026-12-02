@@ -26,6 +26,7 @@ class OpenAICompatibleClient:
                     tools=tools,
                     tool_choice="auto",
                     temperature=0.1 if attempt == 0 else 0.0,
+                    max_tokens=700,
                 )
                 msg = response.choices[0].message
                 tool_calls = []
@@ -59,7 +60,7 @@ class OpenAICompatibleClient:
 
     def stream(self, messages: list[dict]) -> Iterator[str]:
         response = self.client.chat.completions.create(
-            model=self.model, messages=messages, stream=True
+            model=self.model, messages=messages, stream=True, max_tokens=700
         )
         for chunk in response:
             if chunk.choices and chunk.choices[0].delta.content:  # bỏ qua chunk rỗng
