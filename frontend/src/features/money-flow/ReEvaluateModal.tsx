@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AntAlertIcon, AntNeutralIcon, AntSpinIcon, CriterionStatusTag } from "./AntIcons";
 import { request, type AccountEvaluation, type Alert, type AlertCluster, type GraphNode } from "./api";
 
 function sleep(ms: number) {
@@ -234,14 +235,26 @@ export function ReEvaluateModal({
                   <div className="reeval-steps-list">
                     {currentEval.checklist.map((c, idx) => {
                       const revealed = idx < visibleSteps;
+                      const state = !revealed ? "pending" : c.passed ? "positive" : "negative";
                       return (
                         <div
                           key={c.code}
                           className={`reeval-step-item ${!revealed ? "is-pending" : c.passed ? "is-pos" : "is-neg"}`}
                         >
-                          <span>{!revealed ? "⏳" : c.passed ? "✅" : "⬜"}</span>
-                          <span>{c.title}</span>
-                          <small>{revealed ? (c.passed ? `+${c.weight}đ` : "0đ") : "..."}</small>
+                          <span className="reeval-step-icon">
+                            {!revealed ? (
+                              <AntSpinIcon size={14} />
+                            ) : c.passed ? (
+                              <AntAlertIcon size={14} />
+                            ) : (
+                              <AntNeutralIcon size={14} />
+                            )}
+                          </span>
+                          <span className="reeval-step-title">{c.title}</span>
+                          <CriterionStatusTag state={state} />
+                          <small className="reeval-step-score">
+                            {revealed ? (c.passed ? `+${c.weight}đ` : "0đ") : "..."}
+                          </small>
                         </div>
                       );
                     })}

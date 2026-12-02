@@ -8,12 +8,58 @@ export type ChatMessage = {
   content: string;
 };
 
-const QUICK_PROMPTS = [
-  "Tóm tắt toàn bộ hồ sơ và các điểm nghi vấn chính",
-  "Phân tích dòng tiền qua tài khoản Nguyễn Hải Minh Châu theo Luật PCRT",
-  "Thống kê tỷ trọng chứng từ theo 4 ngân hàng Big 4",
-  "Soạn dự thảo Báo cáo Giao dịch Đáng ngờ (STR)",
-];
+export type ChatTabKey = "intake" | "vouchers" | "graph" | "alerts" | "transfers";
+
+const TAB_CHAT_CONFIG: Record<ChatTabKey, { label: string; subtitle: string; prompts: string[] }> = {
+  alerts: {
+    label: "4. Cảnh báo & STR",
+    subtitle: "Hỏi về 7 tiêu chí gian lận, liên đới đường dây hoặc soạn dự thảo STR:",
+    prompts: [
+      "Phân tích chi tiết các tiêu chí Positive của tài khoản cảnh báo đang xem",
+      "Giải thích dấu hiệu liên đới móc nối giữa các tài khoản trong cụm đường dây",
+      "Đối chiếu Điều 25, 26, 27 Luật PCRT 2022 cho các cảnh báo hiện tại",
+      "Soạn dự thảo Báo cáo Giao dịch Đáng ngờ (STR) theo Thông tư 09/2023",
+    ],
+  },
+  graph: {
+    label: "3. Sơ đồ Dòng tiền",
+    subtitle: "Hỏi về nút tài khoản, luồng tiền trên sơ đồ hoặc đối chiếu Luật PCRT 2022:",
+    prompts: [
+      "Tóm tắt toàn bộ hồ sơ và các điểm nghi vấn chính",
+      "Phân tích dòng tiền qua tài khoản Nguyễn Hải Minh Châu theo Luật PCRT",
+      "Thống kê tỷ trọng chứng từ theo 4 ngân hàng Big 4",
+      "Soạn dự thảo Báo cáo Giao dịch Đáng ngờ (STR)",
+    ],
+  },
+  vouchers: {
+    label: "2. Kho Chứng từ PDF",
+    subtitle: "Hỏi về 132 Ủy nhiệm chi Big 4, đối chiếu 3 lớp PDF/Text/JSON:",
+    prompts: [
+      "Thống kê tỷ trọng 132 chứng từ theo 4 ngân hàng Big 4",
+      "Liệt kê các Ủy nhiệm chi có giá trị lớn từ 400 triệu đồng trở lên",
+      "Kiểm tra các chứng từ chi cho đầu mút chưa xác định số tài khoản",
+      "Giải thích quy trình đối chiếu 3 lớp PDF gốc - Text - JSON",
+    ],
+  },
+  intake: {
+    label: "1. Tiếp nhận & Nhập PDF",
+    subtitle: "Hỏi về chuẩn bóc tách PDF Ủy nhiệm chi Big 4 và nạp hồ sơ:",
+    prompts: [
+      "Hệ thống hỗ trợ nhận diện những mẫu Ủy nhiệm chi ngân hàng nào?",
+      "Cách đối chiếu 3 lớp PDF gốc - Raw Text - JSON khi nhập chứng từ mới",
+      "Tóm tắt hồ sơ 132 chứng từ Big 4 hiện có",
+    ],
+  },
+  transfers: {
+    label: "5. Tra cứu Giao dịch",
+    subtitle: "Hỏi về chi tiết từng giao dịch đối soát và dòng tiền liên ngân hàng:",
+    prompts: [
+      "Liệt kê các giao dịch có giá trị lớn nhất trong hồ sơ",
+      "Tìm các giao dịch chuyển tiếp nhanh giữa nhiều ngân hàng",
+      "Soạn bảng kê giao dịch phục vụ báo cáo STR",
+    ],
+  },
+};
 
 function renderInline(text: string): ReactNode[] {
   const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
@@ -167,11 +213,14 @@ function FormattedMarkdown({ text }: { text: string }) {
 
 export function ChatbotDrawer({
   caseId,
+  activeTab = "graph",
   focusContext,
 }: {
   caseId: string;
+  activeTab?: ChatTabKey;
   focusContext: Record<string, string> | null;
 }) {
+  const tabCfg = TAB_CHAT_CONFIG[activeTab] ?? TAB_CHAT_CONFIG.graph;
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -313,18 +362,28 @@ export function ChatbotDrawer({
             </div>
           </div>
 
-          {focusContext && (
-            <div className="chatbot-focus-pill">
-              Đang kiểm tra: <strong>{focusContext["Đối tượng"] ?? focusContext["Tài khoản"] ?? "Mục đang chọn"}</strong>
-            </div>
-          )}
+          <div className="chatbot-focus-pill">
+            {activeTab === "alerts" && focusContext?.["Cảnh báo đang xem"] ? (
+              <>
+                Cảnh báo đang xem: <strong>{focusContext["Cảnh báo đang xem"]}</strong>
+              </>
+            ) : activeTab === "graph" && (focusContext?.["Đối tượng"] || focusContext?.["Tài khoản"]) ? (
+              <>
+                Đang kiểm tra: <strong>{focusContext["Đối tượng"] ?? focusContext["Tài khoản"]}</strong>
+              </>
+            ) : (
+              <>
+                Ngữ cảnh: <strong>{tabCfg.label}</strong>
+              </>
+            )}
+          </div>
 
           <div className="chatbot-body" ref={bodyRef}>
             {messages.length === 0 ? (
               <div className="chatbot-empty">
-                <p>Hỏi tự do về dòng tiền, 132 Ủy nhiệm chi Big 4 hoặc đối chiếu Luật PCRT 2022 / Thông tư 09:</p>
+                <p>{tabCfg.subtitle}</p>
                 <div className="chatbot-chips">
-                  {QUICK_PROMPTS.map((prompt) => (
+                  {tabCfg.prompts.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"

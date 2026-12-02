@@ -7,19 +7,37 @@ from fpdf import FPDF
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
+from sqlalchemy import create_engine
+
+from intranet.config import database_url  # noqa: E402
+from intranet.modules.money_flow.repository import PostgresRepository  # noqa: E402
 from intranet.modules.money_flow.xml_input import parse_statement  # noqa: E402
 
 FONT_PATH = "/Library/Fonts/Arial Unicode.ttf"
 LOGO_DIR = ROOT / "backend" / "scripts" / "_logos"
 OUT_DIR = ROOT / "mock" / "vouchers" / "big4"
 
-BANK_MAP = {
-    "MOCK-NH01": ("VTB", "VIETINBANK", "VietinBank - CN Đà Nẵng", "109001234"),
-    "MOCK-NH02": ("BIDV", "BIDV", "BIDV - CN Hải Vân", "56110000123"),
-    "MOCK-NH03": ("VCB", "VIETCOMBANK", "Vietcombank - CN Đà Nẵng", "0041000"),
-    "MOCK-NH04": ("AGRIBANK", "AGRIBANK", "Agribank - CN TP. Đà Nẵng", "2000206123"),
-    "MOCK-NH05": ("AGRIBANK", "AGRIBANK", "Agribank - CN Nam Đà Nẵng", "2000206456"),
-}
+
+def load_bank_map_from_db() -> dict[str, tuple[str, str, str, str]]:
+    """Đọc bảng bank_mappings trực tiếp từ PostgreSQL (SSOT, không hardcode)."""
+    engine = create_engine(database_url())
+    rows = PostgresRepository(engine).bank_mappings()
+    if not rows:
+        raise RuntimeError("Bảng bank_mappings trong PostgreSQL đang rỗng.")
+    return {
+        r["sourceBankCode"]: (r["bankCode"], r["templateCode"], r["branchName"], r["accountPrefix"])
+        for r in rows
+    }
+
+
+_BANK_MAP_CACHE: dict[str, tuple[str, str, str, str]] | None = None
+
+
+def get_bank_map() -> dict[str, tuple[str, str, str, str]]:
+    global _BANK_MAP_CACHE
+    if _BANK_MAP_CACHE is None:
+        _BANK_MAP_CACHE = load_bank_map_from_db()
+    return _BANK_MAP_CACHE
 
 ADDRESSES = [
     "128 Bạch Đằng, Quận Hải Châu, TP. Đà Nẵng",
@@ -59,9 +77,10 @@ def amount_words_vi(n: int) -> str:
 
 
 def map_acc(old_bank: str, old_acc: str) -> tuple[str, str, str, str]:
-    if old_bank not in BANK_MAP:
+    bank_map = get_bank_map()
+    if old_bank not in bank_map:
         return ("UNRESOLVED", "VIETINBANK", "Chưa xác định", "CHUA-XAC-DINH")
-    code, tmpl, bname, prefix = BANK_MAP[old_bank]
+    code, tmpl, bname, prefix = bank_map[old_bank]
     suffix = old_acc.split("-")[-1]
     return (code, tmpl, bname, f"{prefix}{suffix}")
 

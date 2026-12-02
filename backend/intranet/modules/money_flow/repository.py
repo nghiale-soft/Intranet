@@ -389,7 +389,7 @@ class PostgresRepository:
                     else f"Đạt {len(matched)}/{len(checklist)} tiêu chí kiểm tra gian lận (giá trị lớn / đa ngân hàng)"
                 )
                 summary_text = (
-                    f"Tài khoản {row['display_name'] or row['account_code']} dương tính {len(matched)}/{len(checklist)} tiêu chí "
+                    f"Tài khoản {row['display_name'] or row['account_code']} Positive {len(matched)}/{len(checklist)} tiêu chí "
                     f"({risk_score}/{max_score} điểm rủi ro): "
                     + "; ".join(c["title"] for c in matched)
                     + "."
@@ -585,3 +585,45 @@ class PostgresRepository:
             conn.execute(t.files.delete().where(t.files.c.id.in_(extra_rows)))
             self.rebuild_projection(conn, case_id)
             return len(extra_rows)
+
+    def bank_mappings(self):
+        with self.engine.connect() as conn:
+            rows = conn.execute(
+                select(
+                    t.bank_mappings.c.source_bank_code,
+                    t.bank_mappings.c.bank_code,
+                    t.bank_mappings.c.template_code,
+                    t.bank_mappings.c.branch_name,
+                    t.bank_mappings.c.account_prefix,
+                    t.bank_mappings.c.display_order,
+                ).order_by(t.bank_mappings.c.display_order.asc(), t.bank_mappings.c.source_bank_code.asc())
+            ).mappings().all()
+            return [
+                {
+                    "sourceBankCode": r["source_bank_code"],
+                    "bankCode": r["bank_code"],
+                    "templateCode": r["template_code"],
+                    "branchName": r["branch_name"],
+                    "accountPrefix": r["account_prefix"],
+                    "displayOrder": r["display_order"],
+                }
+                for r in rows
+            ]
+
+    def legal_docs(self, ref=None):
+        from ..chatbot.knowledge import list_knowledge, search_knowledge
+
+        if ref and ref.strip():
+            hits = search_knowledge(self.engine, ref.strip(), limit=4)
+            if hits:
+                return hits
+        return [
+            {
+                "id": str(r["id"]),
+                "docCode": r["doc_code"],
+                "title": r["title"],
+                "articleRef": r["article_ref"],
+                "content": r["content"],
+            }
+            for r in list_knowledge(self.engine)
+        ]

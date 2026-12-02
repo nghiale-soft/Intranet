@@ -1,5 +1,5 @@
 from sqlalchemy import (JSON, BigInteger, Column, Date, DateTime, ForeignKey, Index,
-                        LargeBinary, MetaData, String, Table, Text, UniqueConstraint)
+                        Integer, LargeBinary, MetaData, String, Table, Text, UniqueConstraint)
 
 metadata = MetaData()
 
@@ -85,3 +85,14 @@ vouchers = Table(
     Column("extracted_json", JSON),
 )
 Index("vouchers_case_no", vouchers.c.case_id, vouchers.c.voucher_no)
+
+bank_mappings = Table(
+    "bank_mappings",
+    metadata,
+    Column("source_bank_code", String(64), primary_key=True),
+    Column("bank_code", String(32), nullable=False),
+    Column("template_code", String(32), nullable=False),
+    Column("branch_name", Text, nullable=False),
+    Column("account_prefix", String(32), nullable=False),
+    Column("display_order", Integer, nullable=False, default=0),
+)

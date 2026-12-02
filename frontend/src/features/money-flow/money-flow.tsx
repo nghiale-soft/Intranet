@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EdmsShell, type MoneyFlowView } from "../../components/EdmsShell";
+import { AntBookIcon, CriterionStatusTag } from "./AntIcons";
 import { ChatbotDrawer } from "./ChatbotDrawer";
 import { ReEvaluateModal } from "./ReEvaluateModal";
 import {
@@ -406,27 +407,72 @@ export function MoneyFlow() {
     return { inAmt, outAmt, inCount, outCount, relatedVouchers };
   }, [selectedNode, graph.elements.edges, vouchers]);
 
+  const [legalModal, setLegalModal] = useState<{
+    ref: string;
+    docs: { docCode: string; title: string; articleRef: string; content: string }[];
+    loading: boolean;
+  } | null>(null);
+
+  async function openLegalModal(refText: string) {
+    setLegalModal({ ref: refText, docs: [], loading: true });
+    try {
+      const docs = await request<{ docCode: string; title: string; articleRef: string; content: string }[]>(
+        `/legal-docs?ref=${encodeURIComponent(refText)}`,
+      );
+      setLegalModal({ ref: refText, docs, loading: false });
+    } catch (e) {
+      setLegalModal({
+        ref: refText,
+        docs: [
+          {
+            docCode: "LUAT-PCRT-2022",
+            title: "Lỗi tải điều luật từ cơ sở dữ liệu",
+            articleRef: refText,
+            content: e instanceof Error ? e.message : "Không thể tải nội dung điều luật.",
+          },
+        ],
+        loading: false,
+      });
+    }
+  }
+
   const chatFocusContext = useMemo<Record<string, string> | null>(() => {
-    if (selectedNode) {
-      const ctx: Record<string, string> = {
-        "Tài khoản": selectedNode.label,
-        "Số tài khoản": selectedNode.accountCode ?? "Chưa xác định",
-        "Ngân hàng": selectedNode.bankCode ?? "Chưa xác định",
-      };
+    if (tab === "alerts") {
+      const currentAlert = active ?? alerts[0];
+      const ctx: Record<string, string> = { "Tab hiện tại": "4. Cảnh báo & STR" };
+      if (currentAlert) {
+        ctx["Cảnh báo đang xem"] = `${currentAlert.accountLabel ?? currentAlert.accountCode} (${currentAlert.matchedCount ?? 1}/${currentAlert.totalRules ?? 7} tiêu chí)`;
+      }
       return ctx;
     }
-    if (selectedEdgeGroup) {
-      const fromName = nodeById.get(selectedEdgeGroup.source)?.label ?? selectedEdgeGroup.source;
-      const toName = nodeById.get(selectedEdgeGroup.target)?.label ?? selectedEdgeGroup.target;
-      const ctx: Record<string, string> = {
-        "Đối tượng": `${fromName} → ${toName}`,
-        "Số giao dịch": `${selectedEdgeGroup.count} GD`,
-        "Tổng tiền": amountLabel(selectedEdgeGroup.totalMinor.toString(), selectedEdgeGroup.currency),
-      };
-      return ctx;
+    if (tab === "graph") {
+      if (selectedNode) {
+        return {
+          "Tài khoản": selectedNode.label,
+          "Số tài khoản": selectedNode.accountCode ?? "Chưa xác định",
+          "Ngân hàng": selectedNode.bankCode ?? "Chưa xác định",
+        };
+      }
+      if (selectedEdgeGroup) {
+        const fromName = nodeById.get(selectedEdgeGroup.source)?.label ?? selectedEdgeGroup.source;
+        const toName = nodeById.get(selectedEdgeGroup.target)?.label ?? selectedEdgeGroup.target;
+        return {
+          "Đối tượng": `${fromName} → ${toName}`,
+          "Số giao dịch": `${selectedEdgeGroup.count} GD`,
+          "Tổng tiền": amountLabel(selectedEdgeGroup.totalMinor.toString(), selectedEdgeGroup.currency),
+        };
+      }
+      return { "Tab hiện tại": "3. Sơ đồ Dòng tiền" };
     }
-    return null;
-  }, [selectedNode, selectedEdgeGroup, nodeById]);
+    const tabLabels: Record<MoneyFlowView, string> = {
+      intake: "1. Tiếp nhận & Nhập PDF",
+      vouchers: "2. Kho Chứng từ PDF",
+      graph: "3. Sơ đồ Dòng tiền",
+      alerts: "4. Cảnh báo & STR",
+      transfers: "5. Tra cứu Giao dịch",
+    };
+    return { "Tab hiện tại": tabLabels[tab] };
+  }, [tab, active, alerts, selectedNode, selectedEdgeGroup, nodeById]);
 
   return (
     <EdmsShell
@@ -790,7 +836,7 @@ export function MoneyFlow() {
                           </span>
                         </div>
                         <small style={{ color: "var(--text-muted)" }}>
-                          Số TK: <code>{current.accountCode}</code> · Dương tính {current.matchedCount ?? 1}/{current.totalRules ?? 6} tiêu chí kiểm tra
+                          Số TK: <code>{current.accountCode}</code> · Positive {current.matchedCount ?? 1}/{current.totalRules ?? 7} tiêu chí kiểm tra
                         </small>
                       </div>
                       <div className="alert-actions-row">
@@ -810,13 +856,21 @@ export function MoneyFlow() {
                       {(current.checklist ?? []).map((item) => (
                         <div key={item.code} className={`checklist-row ${item.passed ? "is-positive" : "is-negative"}`}>
                           <div className="checklist-status">
-                            {item.passed ? "✅ Dương tính" : "⬜ Âm tính"}
-                            <small>+{item.weight}đ</small>
+                            <CriterionStatusTag state={item.passed ? "positive" : "negative"} />
+                            <small className="checklist-weight">{item.passed ? `+${item.weight}đ` : "0đ"}</small>
                           </div>
                           <div className="checklist-body">
                             <div className="checklist-title">
                               <strong>{item.title}</strong>
-                              <span className="checklist-law">{item.legalRef}</span>
+                              <button
+                                type="button"
+                                className="checklist-law-btn"
+                                onClick={() => void openLegalModal(item.legalRef)}
+                                title="Xem nội dung điều luật"
+                              >
+                                <AntBookIcon size={12} />
+                                <span>{item.legalRef}</span>
+                              </button>
                             </div>
                             <p>{item.detail}</p>
                           </div>
@@ -1151,7 +1205,38 @@ export function MoneyFlow() {
         />
       )}
 
-      <ChatbotDrawer caseId={caseId} focusContext={chatFocusContext} />
+      {legalModal && (
+        <div className="pdf-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setLegalModal(null)}>
+          <div className="legal-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="pdf-modal-head">
+              <div>
+                <strong>Căn cứ pháp lý · {legalModal.ref}</strong>
+              </div>
+              <button type="button" className="btn-secondary" onClick={() => setLegalModal(null)}>
+                Đóng
+              </button>
+            </div>
+            <div className="legal-modal-body">
+              {legalModal.loading ? (
+                <p className="muted-text">Đang tra cứu điều luật từ cơ sở dữ liệu...</p>
+              ) : (
+                legalModal.docs.map((doc, idx) => (
+                  <article key={`${doc.docCode}-${idx}`} className="legal-doc-card">
+                    <div className="legal-doc-meta">
+                      <span className="ant-tag ant-tag-blue">{doc.docCode}</span>
+                      <strong>{doc.title}</strong>
+                    </div>
+                    <div className="legal-doc-ref">{doc.articleRef}</div>
+                    <p className="legal-doc-content">{doc.content}</p>
+                  </article>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ChatbotDrawer caseId={caseId} activeTab={tab} focusContext={chatFocusContext} />
       </main>
     </EdmsShell>
   );

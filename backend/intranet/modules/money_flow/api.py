@@ -252,4 +252,12 @@ def create_blueprint(repo):
             "clusters": repo.alert_clusters(case_id),
         })
 
+    @bp.get("/bank-mappings")
+    def bank_mappings():
+        return jsonify(repo.bank_mappings())
+
+    @bp.get("/legal-docs")
+    def legal_docs():
+        return jsonify(repo.legal_docs(request.args.get("ref")))
+
     return bp
