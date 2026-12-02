@@ -1289,14 +1289,16 @@ export function MoneyFlow() {
               >
                 Tạo lại lưới giao dịch
               </button>
-              <button
-                type="button"
-                className={activeNetworkId === "ALL" && !graphScopeLabel ? "" : "btn-secondary"}
-                disabled={busy}
-                onClick={() => selectNetwork(null)}
-              >
-                Toàn bộ mạng lưới
-              </button>
+              {(activeNetworkId !== "ALL" || Boolean(graphScopeLabel)) && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={busy}
+                  onClick={() => selectNetwork(null)}
+                >
+                  Toàn bộ mạng lưới
+                </button>
+              )}
               {alerts[0] && (
                 <button
                   type="button"
