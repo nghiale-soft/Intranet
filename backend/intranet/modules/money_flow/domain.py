@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import timedelta
+from datetime import timedelta, timezone
 from json import dumps
 from uuid import NAMESPACE_URL, uuid5
 
@@ -115,10 +115,14 @@ def demo_alerts(case_id, transfers, unresolved_ids=None, bank_by_account=None):
         max_single = max((r["amount"] for r in txs), default=0)
         structuring_count = sum(1 for r in txs if 300_000_000 <= r["amount"] < 400_000_000)
         off_hour_count = sum(1 for r in txs if _is_off_hour(r["occurred_at"]))
+        total_in = sum(r["amount"] for r in inc)
+        total_out = sum(r["amount"] for r in out)
+        ratio = (total_out / total_in) if total_in > 0 else 0.0
         if (
             len(passed) >= 4
             or (len(passed) >= 2 and max_single >= 10_000_000_000)
             or (len(passed) >= 2 and (structuring_count >= 4 or off_hour_count >= 4))
+            or (len(passed) >= 3 and total_in >= 5_000_000_000 and 0.85 <= ratio <= 1.15)
         ):
             txs_sorted = sorted(txs, key=lambda r: r["occurred_at"])
             senders = {r["sender"] for r in inc if r["sender"]}
@@ -139,11 +143,8 @@ def demo_alerts(case_id, transfers, unresolved_ids=None, bank_by_account=None):
 
 
 def _is_off_hour(dt) -> bool:
-    try:
-        local_dt = dt.astimezone(timezone(timedelta(hours=7)))
-        return local_dt.hour >= 21 or local_dt.hour < 5
-    except Exception:
-        return False
+    local_dt = dt.astimezone(timezone(timedelta(hours=7)))
+    return local_dt.hour >= 21 or local_dt.hour < 5
 
 
 def _fmt_vnd_short(amount):
