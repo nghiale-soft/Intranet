@@ -5,6 +5,7 @@ from flask import Flask
 
 from intranet.modules.chatbot.api import create_blueprint
 from intranet.modules.chatbot.context import build_context, validate_history
+from intranet.modules.chatbot.tools import execute_tool, validate_readonly_sql
 
 ALERT = {
     "id": "a1",
@@ -147,6 +148,31 @@ class ChatbotTest(unittest.TestCase):
         self.assertIn("1.500.000 VND", ctx)
         self.assertIn("1 đầu mút chưa xác định", ctx)
         json.dumps(ctx)
+
+    def test_validate_readonly_sql_blocks_writes_and_comments(self):
+        self.assertEqual(
+            validate_readonly_sql("SELECT count(*) FROM transfers WHERE case_id = :case_id;"),
+            "SELECT count(*) FROM transfers WHERE case_id = :case_id",
+        )
+        self.assertTrue(
+            validate_readonly_sql("WITH top_acc AS (SELECT id FROM accounts) SELECT * FROM top_acc").startswith("WITH")
+        )
+        for bad in [
+            "DELETE FROM transfers",
+            "DROP TABLE accounts",
+            "SELECT 1; DROP TABLE accounts",
+            "SELECT * FROM accounts -- comment",
+            "SELECT /* c */ * FROM accounts",
+            "SELECT pg_sleep(10)",
+            "UPDATE accounts SET display_name = 'x'",
+        ]:
+            with self.assertRaises(ValueError):
+                validate_readonly_sql(bad)
+
+    def test_execute_tool_get_alert_details(self):
+        out = json.loads(execute_tool(FakeRepo(), "c1", "get_alert_details", "{}"))
+        self.assertEqual(out["count"], 1)
+        self.assertEqual(out["alerts"][0]["accountCode"], "ACC-1")
 
 
 if __name__ == "__main__":

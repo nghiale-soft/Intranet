@@ -5,6 +5,9 @@ from flask import Blueprint, Response, jsonify, request
 
 from .context import build_messages, validate_history
 from .knowledge import list_knowledge, search_knowledge
+from .tools import TOOL_DEFINITIONS, execute_tool
+
+MAX_TOOL_ROUNDS = 4
 
 log = logging.getLogger(__name__)
 
@@ -66,7 +69,34 @@ def create_blueprint(repo, ai):
 
         def events():
             try:
-                for piece in ai.stream(messages):
+                working = list(messages)
+                if engine is not None and hasattr(ai, "complete_with_tools"):
+                    for _ in range(MAX_TOOL_ROUNDS):
+                        reply = ai.complete_with_tools(working, TOOL_DEFINITIONS)
+                        tool_calls = reply.get("tool_calls") or []
+                        if not tool_calls:
+                            text_out = reply.get("content") or ""
+                            if text_out:
+                                for idx in range(0, len(text_out), 48):
+                                    yield sse("delta", {"text": text_out[idx:idx + 48]})
+                                yield sse("done", {})
+                                return
+                            break
+                        working.append({
+                            "role": "assistant",
+                            "content": reply.get("content") or "",
+                            "tool_calls": tool_calls,
+                        })
+                        for tc in tool_calls:
+                            fn = tc.get("function") or {}
+                            tool_output = execute_tool(repo, case_id, fn.get("name", ""), fn.get("arguments", "{}"))
+                            working.append({
+                                "role": "tool",
+                                "tool_call_id": tc.get("id", ""),
+                                "content": tool_output,
+                            })
+
+                for piece in ai.stream(working):
                     yield sse("delta", {"text": piece})
             except Exception as error:  # hết quota (429), model bị gỡ, mạng lỗi...
                 log.warning(
