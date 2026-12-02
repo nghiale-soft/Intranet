@@ -153,17 +153,7 @@ export function MoneyFlow() {
       setCaseId(item.id);
       await loadAll(item.id);
       setTab("graph");
-      setSuccess(`Đã nạp ${item.imported} tờ Ủy nhiệm chi PDF lẻ Big 4 (VietinBank, Vietcombank, BIDV, Agribank).`);
-    });
-  }
-
-  function seedXmlDemo() {
-    void run(async () => {
-      const item = await request<{ id: string; imported: number }>("/cases/demo-seed", { method: "POST" });
-      setCaseId(item.id);
-      await loadAll(item.id);
-      setTab("graph");
-      setSuccess(`Đã nạp ${item.imported} file sao kê XML mẫu.`);
+      setSuccess(`Đã nạp ${item.imported} tờ Ủy nhiệm chi PDF Big 4.`);
     });
   }
 
@@ -373,48 +363,47 @@ export function MoneyFlow() {
         )}
 
         {tab === "intake" && (
-          <section aria-label="Tiếp nhận hồ sơ và nhập dữ liệu" className="upload-panel">
-            <h2>1. Tạo hồ sơ hoặc nạp nhanh bộ dữ liệu mẫu</h2>
-            <form onSubmit={createCase}>
+          <section aria-label="Tiếp nhận hồ sơ và nhập chứng từ PDF" className="edms-card">
+            <div className="card-head">
+              <h2>Tiếp nhận &amp; Nhập chứng từ PDF</h2>
+              <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={seedVouchersDemo}>
+                Nạp lại 132 tờ PDF mẫu Big 4
+              </button>
+            </div>
+            <form onSubmit={createCase} className="inline-form">
               <label>
                 Tên hồ sơ mới
                 <input value={caseName} onChange={(e) => setCaseName(e.target.value)} required maxLength={160} />
               </label>
-              <button disabled={busy}>Tạo hồ sơ trống</button>
-              <button type="button" className="btn-secondary" disabled={busy} onClick={seedVouchersDemo}>
-                Nạp 132 Chứng từ lẻ Big 4 (PDF)
-              </button>
-              <button type="button" className="btn-secondary" disabled={busy} onClick={seedXmlDemo}>
-                Nạp 7 Sao kê XML
-              </button>
+              <button className="btn btn-outline" disabled={busy}>Tạo hồ sơ trống</button>
             </form>
 
             {caseId && (
               <>
                 <hr className="section-divider" />
-                <h2>2. Tải lên chứng từ PDF Ủy nhiệm chi / JSON / XML vào hồ sơ</h2>
-                <p className="inspector-meta">
-                  Hệ thống tự nhận diện mẫu 4 ngân hàng <strong>Big 4 (VietinBank, Vietcombank, BIDV, Agribank)</strong>, bóc Raw Text bằng <code>pypdf</code>, chuẩn hóa Canonical JSON, lưu PostgreSQL và tự động cập nhật Sơ đồ + Cảnh báo.
+                <h3>Tải lên chứng từ Ủy nhiệm chi (PDF / JSON)</h3>
+                <p className="muted-text">
+                  Hỗ trợ tự nhận diện mẫu <strong>VietinBank, Vietcombank, BIDV, Agribank</strong>, bóc Raw Text bằng <code>pypdf</code>, chuẩn hóa JSON lưu PostgreSQL và tự động vẽ sơ đồ + cảnh báo.
                 </p>
-                <form onSubmit={importFiles}>
+                <form onSubmit={importFiles} className="inline-form">
                   <label>
-                    Chọn 1 hoặc nhiều file chứng từ / sao kê (PDF, JSON, XML)
+                    Chọn 1 hoặc nhiều file chứng từ (PDF, JSON)
                     <input
                       type="file"
                       name="files"
-                      accept=".pdf,.json,.xml,application/pdf,application/json,text/xml,application/xml"
+                      accept=".pdf,.json,application/pdf,application/json"
                       multiple
                       required
                     />
                   </label>
-                  <button disabled={busy}>Bóc tách &amp; Nạp vào DB</button>
+                  <button className="btn btn-primary" disabled={busy}>Bóc tách &amp; Nạp DB</button>
                 </form>
-                <div className="mf-header-actions" style={{ marginTop: "12px" }}>
-                  <button type="button" className="btn-secondary" onClick={() => setTab("vouchers")}>
-                    Xem Kho Chứng từ PDF ({vouchers.length}) →
+                <div className="action-row">
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setTab("vouchers")}>
+                    Mở Kho Chứng từ PDF ({vouchers.length})
                   </button>
-                  <button type="button" onClick={() => setTab("graph")}>
-                    Mở Sơ đồ Dòng tiền ({graph.elements.nodes.length} nút) →
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setTab("graph")}>
+                    Mở Sơ đồ Dòng tiền ({graph.elements.nodes.length} nút)
                   </button>
                 </div>
               </>
