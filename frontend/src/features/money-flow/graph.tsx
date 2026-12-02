@@ -41,11 +41,11 @@ function buildLayout(
       name: "concentric",
       animate: false,
       fit: true,
-      padding: 64,
+      padding: 44,
       avoidOverlap: true,
       equidistant: true,
-      minNodeSpacing: 95,
-      spacingFactor: 1.25,
+      minNodeSpacing: 105,
+      spacingFactor: 1.2,
       startAngle: (3 / 2) * Math.PI,
       concentric: (node) => {
         const code = node.data("accountCode") as string | undefined;
@@ -62,23 +62,25 @@ function buildLayout(
       directed: true,
       animate: false,
       fit: true,
-      padding: 60,
+      padding: 48,
       avoidOverlap: true,
-      spacingFactor: 1.55,
+      spacingFactor: 1.35,
       maximal: false,
+      // Horizontal Left -> Right tiers so labels stack vertically with zero overlap
+      transform: (_node, pos) => ({ x: pos.y * 2.15, y: pos.x * 1.2 }),
     };
   }
   return {
     name: "cose",
     animate: false,
     fit: true,
-    padding: 64,
-    nodeRepulsion: () => 850_000,
-    nodeOverlap: 65,
-    idealEdgeLength: () => 230,
+    padding: 48,
+    nodeRepulsion: () => 1_200_000,
+    nodeOverlap: 90,
+    idealEdgeLength: () => 250,
     edgeElasticity: () => 100,
-    componentSpacing: 140,
-    gravity: 0.12,
+    componentSpacing: 160,
+    gravity: 0.08,
     numIter: 1200,
   };
 }
@@ -103,6 +105,7 @@ export function MoneyGraph({
   const ref = useRef<Core | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("concentric");
+  const [hoverInfo, setHoverInfo] = useState<string>("");
 
   const onEdgeRef = useRef(onSelectEdgeGroup);
   const onNodeRef = useRef(onSelectNode);
@@ -114,6 +117,10 @@ export function MoneyGraph({
     const evidenceSet = new Set(evidence);
     const alertCodeSet = new Set(alertAccountCodes);
     const evidenceNodeIds = new Set<string>();
+    const labelById = new Map<string, string>();
+    for (const { data } of graph.elements.nodes) {
+      labelById.set(data.id, shortNodeName(data.label));
+    }
 
     // 1. Aggregate parallel edges (same source -> target)
     const groupMap = new Map<string, AggregatedEdge>();
@@ -151,22 +158,25 @@ export function MoneyGraph({
       }
     }
 
-    const aggEdges = Array.from(groupMap.values()).map((g) => {
-      g.label = g.count > 1 ? `${g.count} GD · ${shortMoney(g.totalMinor)}` : shortMoney(g.totalMinor);
-      const weight = Math.min(4.5, Math.max(1.4, Math.log10(Math.max(1, Number(g.totalMinor) / 1_000_000)) * 1.1));
-      return {
-        data: {
-          ...g,
-          totalMinorStr: g.totalMinor.toString(),
-          weight,
-        },
-        classes: g.isEvidence ? "evidence" : "",
-      };
-    });
+    // Place non-evidence edges first, evidence edges last so hit-testing always prefers evidence edges
+    const aggEdges = Array.from(groupMap.values())
+      .sort((a, b) => Number(a.isEvidence) - Number(b.isEvidence))
+      .map((g) => {
+        g.label = g.count > 1 ? `${g.count} GD · ${shortMoney(g.totalMinor)}` : shortMoney(g.totalMinor);
+        const weight = Math.min(4.2, Math.max(1.5, Math.log10(Math.max(1, Number(g.totalMinor) / 1_000_000)) * 1.05));
+        return {
+          data: {
+            ...g,
+            totalMinorStr: g.totalMinor.toString(),
+            weight,
+          },
+          classes: g.isEvidence ? "evidence" : "",
+        };
+      });
 
     const cyNodes = graph.elements.nodes.map(({ data }) => {
       const vol = Number(nodeVolume.get(data.id) ?? 0n);
-      const size = Math.min(46, Math.max(26, 20 + Math.log10(Math.max(1, vol / 1_000_000)) * 4.5));
+      const size = Math.min(44, Math.max(26, 20 + Math.log10(Math.max(1, vol / 1_000_000)) * 4.2));
       const isAlertHub = Boolean(data.accountCode && alertCodeSet.has(data.accountCode));
       const bankTag = data.bankCode && data.bankCode !== "UNRESOLVED" ? `\n[${data.bankCode}]` : "";
       return {
@@ -187,16 +197,16 @@ export function MoneyGraph({
           selector: "node",
           style: {
             label: "data(displayLabel)",
-            "font-size": 10.5,
+            "font-size": 11,
             "font-weight": 600,
             "background-color": "#0253c6",
             "text-valign": "bottom",
             "text-halign": "center",
             "text-margin-y": 6,
             "text-wrap": "wrap",
-            "text-max-width": "125px",
+            "text-max-width": "130px",
             "text-background-color": "#ffffff",
-            "text-background-opacity": 0.92,
+            "text-background-opacity": 0.94,
             "text-background-padding": "3px",
             "text-background-shape": "roundrectangle",
             color: "#0f172a",
@@ -204,6 +214,7 @@ export function MoneyGraph({
             height: "data(size)",
             "border-width": 2.5,
             "border-color": "#ffffff",
+            "z-index": 20,
           },
         },
         { selector: "node[bankCode = 'VTB']", style: { "background-color": "#0253c6" } },
@@ -216,9 +227,10 @@ export function MoneyGraph({
           style: {
             "border-width": 5,
             "border-color": "#d9530f",
-            "font-size": 11.5,
+            "font-size": 12,
             "font-weight": 700,
             color: "#9a3412",
+            "z-index": 30,
           },
         },
         {
@@ -226,49 +238,49 @@ export function MoneyGraph({
           style: {
             width: "data(weight)",
             "curve-style": "bezier",
-            "control-point-step-size": 42,
+            "control-point-step-size": 48,
             "line-color": "#94a3b8",
-            opacity: 0.42,
+            opacity: 0.28,
             "target-arrow-shape": "triangle",
             "target-arrow-color": "#94a3b8",
             "arrow-scale": 1.1,
-            "font-size": 9.5,
+            "font-size": 10,
             "text-background-color": "#ffffff",
-            "text-background-opacity": 0.94,
+            "text-background-opacity": 0.96,
             "text-background-padding": "3px",
             "text-background-shape": "roundrectangle",
-            "text-rotation": "autorotate",
             color: "#1e293b",
+            "z-index": 5,
           },
         },
         {
           selector: "edge.evidence",
           style: {
-            width: 3.8,
-            opacity: 1,
+            width: 4,
+            opacity: 0.95,
             "line-color": "#d9530f",
             "target-arrow-color": "#d9530f",
             label: "data(label)",
             color: "#9a3412",
             "font-weight": 700,
-            "z-index": 20,
+            "z-index": 60,
           },
         },
         {
-          selector: "edge.highlighted, edge:selected",
+          selector: "edge.hovered, edge.highlighted, edge:selected",
           style: {
             opacity: 1,
-            width: 4,
+            width: 4.5,
             "line-color": "#0253c6",
             "target-arrow-color": "#0253c6",
             label: "data(label)",
             color: "#0b2e5e",
             "font-weight": 700,
-            "z-index": 30,
+            "z-index": 120,
           },
         },
         { selector: ".dimmed", style: { opacity: 0.14 } },
-        { selector: "node.highlighted", style: { "border-width": 4, "border-color": "#0253c6", "z-index": 30 } },
+        { selector: "node.hovered, node.highlighted", style: { "border-width": 4.5, "border-color": "#0253c6", "z-index": 120 } },
       ],
       layout: buildLayout(layoutMode, alertCodeSet, evidenceNodeIds),
       minZoom: 0.25,
@@ -279,6 +291,36 @@ export function MoneyGraph({
 
     ref.current = cy;
 
+    cy.on("mouseover", "node", (event) => {
+      const node = event.target;
+      node.addClass("hovered");
+      if (host.current) host.current.style.cursor = "pointer";
+      const d = node.data() as GraphNode;
+      setHoverInfo(`Tài khoản: ${d.label}${d.bankCode ? ` (${d.bankCode})` : ""} — Click để phóng to & xem chứng từ`);
+    });
+
+    cy.on("mouseout", "node", (event) => {
+      event.target.removeClass("hovered");
+      if (host.current) host.current.style.cursor = "grab";
+      setHoverInfo("");
+    });
+
+    cy.on("mouseover", "edge", (event) => {
+      const edge = event.target;
+      edge.addClass("hovered");
+      if (host.current) host.current.style.cursor = "pointer";
+      const d = edge.data() as AggregatedEdge;
+      const from = labelById.get(d.source) ?? d.source;
+      const to = labelById.get(d.target) ?? d.target;
+      setHoverInfo(`Luồng tiền: ${from} → ${to} · ${d.label} — Click để xem Ủy nhiệm chi`);
+    });
+
+    cy.on("mouseout", "edge", (event) => {
+      event.target.removeClass("hovered");
+      if (host.current) host.current.style.cursor = "grab";
+      setHoverInfo("");
+    });
+
     cy.on("tap", "node", (event) => {
       const node = event.target;
       const hood = node.closedNeighborhood();
@@ -287,8 +329,9 @@ export function MoneyGraph({
         cy.elements().not(hood).addClass("dimmed");
         hood.addClass("highlighted");
       });
+      const targetZoom = Math.min(2.2, Math.max(cy.zoom() * 1.3, 1.35));
       cy.stop();
-      cy.animate({ fit: { eles: hood, padding: 80 } }, { duration: 240 });
+      cy.animate({ center: { eles: node }, zoom: targetZoom }, { duration: 240 });
       onNodeRef.current(node.data() as GraphNode);
     });
 
@@ -301,7 +344,7 @@ export function MoneyGraph({
         pair.addClass("highlighted");
       });
       cy.stop();
-      cy.animate({ fit: { eles: pair, padding: 100 } }, { duration: 240 });
+      cy.animate({ fit: { eles: pair, padding: 90 } }, { duration: 240 });
       onEdgeRef.current(edge.data() as AggregatedEdge);
     });
 
@@ -311,7 +354,9 @@ export function MoneyGraph({
       }
     });
 
-    const observer = new ResizeObserver(() => cy.resize());
+    const observer = new ResizeObserver(() => {
+      cy.resize();
+    });
     observer.observe(host.current);
     return () => {
       observer.disconnect();
@@ -331,7 +376,7 @@ export function MoneyGraph({
     const cy = ref.current;
     if (!cy) return;
     cy.elements().removeClass("highlighted dimmed");
-    cy.fit(undefined, 50);
+    cy.fit(undefined, 44);
   }
 
   function toggleFullscreen() {
@@ -345,7 +390,7 @@ export function MoneyGraph({
 
   return (
     <div className={`graph-wrap ${isFullscreen ? "is-fullscreen" : ""}`} ref={wrapRef}>
-      <div className="graph-controls" role="toolbar" aria-label="Điều khiển sơ đồ">
+      <div className="graph-toolbar" role="toolbar" aria-label="Điều khiển sơ đồ">
         <div className="graph-layout-group" role="group" aria-label="Kiểu bố cục">
           <button
             type="button"
@@ -369,14 +414,19 @@ export function MoneyGraph({
             Mạng lưới
           </button>
         </div>
-        <button type="button" className="btn-secondary" onClick={() => zoomBy(1.25)} title="Phóng to">+</button>
-        <button type="button" className="btn-secondary" onClick={() => zoomBy(0.8)} title="Thu nhỏ">−</button>
-        <button type="button" className="btn-secondary" onClick={fitAll} title="Vừa khung">Vừa khung</button>
-        <button type="button" className="btn-secondary" onClick={toggleFullscreen} title="Toàn màn hình">
-          {isFullscreen ? "Thu gọn" : "Toàn màn hình"}
-        </button>
+        <div className="graph-zoom-group">
+          <button type="button" className="btn-secondary" onClick={() => zoomBy(1.25)} title="Phóng to">+</button>
+          <button type="button" className="btn-secondary" onClick={() => zoomBy(0.8)} title="Thu nhỏ">−</button>
+          <button type="button" className="btn-secondary" onClick={fitAll} title="Vừa khung">Vừa khung</button>
+          <button type="button" className="btn-secondary" onClick={toggleFullscreen} title="Toàn màn hình">
+            {isFullscreen ? "Thu gọn" : "Toàn màn hình"}
+          </button>
+        </div>
       </div>
-      <div className="graph" ref={host} aria-label="Sơ đồ dòng tiền Big 4" />
+      <div className="graph-stage">
+        <div className="graph" ref={host} aria-label="Sơ đồ dòng tiền Big 4" />
+        {hoverInfo && <div className="graph-hover-tip">{hoverInfo}</div>}
+      </div>
     </div>
   );
 }

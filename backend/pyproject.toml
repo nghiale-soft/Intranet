@@ -10,6 +10,7 @@ dependencies = [
   "defusedxml>=0.7,<1",
   "pypdf>=7.2.0",
   "fpdf2>=2.9.0",
+  "pypdfium2>=4.30.0",
 ]
 
 [tool.uv]

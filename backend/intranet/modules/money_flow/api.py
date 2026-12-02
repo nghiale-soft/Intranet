@@ -1,11 +1,28 @@
 from datetime import datetime
+from functools import lru_cache
+import hashlib
 from io import BytesIO
 from pathlib import Path
 
 from flask import Blueprint, jsonify, request, send_file
+import pypdfium2 as pdfium
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from .application import import_json, import_pdf, import_xml
+
+
+@lru_cache(maxsize=256)
+def _render_pdf_preview_png(_digest: str, content: bytes) -> bytes:
+    pdf = pdfium.PdfDocument(content)
+    try:
+        page = pdf[0]
+        bitmap = page.render(scale=2.0)
+        pil_image = bitmap.to_pil()
+        out = BytesIO()
+        pil_image.save(out, format="PNG", optimize=True)
+        return out.getvalue()
+    finally:
+        pdf.close()
 
 
 def time_param(key):
@@ -115,6 +132,22 @@ def create_blueprint(repo):
             as_attachment=not inline,
             download_name=filename,
             max_age=0,
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @bp.get("/cases/<case_id>/imports/<import_id>/preview.png")
+    def preview_png(case_id, import_id):
+        filename, content = repo.source_file(case_id, import_id)
+        if not filename.lower().endswith(".pdf"):
+            raise ValueError("Chỉ hỗ trợ xem trước ảnh cho file PDF.")
+        digest = hashlib.sha256(content).hexdigest()
+        png_bytes = _render_pdf_preview_png(digest, content)
+        response = send_file(
+            BytesIO(png_bytes),
+            mimetype="image/png",
+            as_attachment=False,
+            max_age=3600,
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response

@@ -48,7 +48,7 @@ export function MoneyFlow() {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [vouchers, setVouchers] = useState<PaymentVoucher[]>([]);
   const [selectedVoucher, setSelectedVoucher] = useState<PaymentVoucher | null>(null);
-  const [pdfModal, setPdfModal] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
+  const [pdfModal, setPdfModal] = useState<{ title: string; previewUrl: string; url: string; downloadUrl: string } | null>(null);
   const [bankFilter, setBankFilter] = useState("ALL");
   const [voucherQuery, setVoucherQuery] = useState("");
   const [txQuery, setTxQuery] = useState("");
@@ -242,9 +242,10 @@ export function MoneyFlow() {
   }
 
   function openVoucherPdf(v: PaymentVoucher) {
+    const previewUrl = apiUrl(`/cases/${caseId}/imports/${v.fileId}/preview.png`);
     const inlineUrl = apiUrl(`/cases/${caseId}/imports/${v.fileId}/source?inline=1`);
     const downloadUrl = apiUrl(`/cases/${caseId}/imports/${v.fileId}/source`);
-    setPdfModal({ title: `${v.voucherNo} · ${v.debitBankCode} (${v.filename})`, url: inlineUrl, downloadUrl });
+    setPdfModal({ title: `${v.voucherNo} · ${v.debitBankCode} (${v.filename})`, previewUrl, url: inlineUrl, downloadUrl });
   }
 
   function openVoucherPdfByRef(ref: string | null) {
@@ -517,24 +518,14 @@ export function MoneyFlow() {
                   <div className="voucher-three-pane">
                     <div>
                       <h4>1. Chứng từ PDF gốc</h4>
-                      <object
-                        className="pdf-preview-frame"
-                        data={`${apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source?inline=1`)}#view=FitH`}
-                        type="application/pdf"
-                        aria-label={`PDF ${selectedVoucher.voucherNo}`}
-                      >
-                        <div className="pdf-fallback">
-                          <p>Trình duyệt không nhúng trực tiếp PDF.</p>
-                          <a
-                            href={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source?inline=1`)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="link"
-                          >
-                            Mở file PDF trong tab mới ↗
-                          </a>
-                        </div>
-                      </object>
+                      <div className="pdf-paper-box">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          className="pdf-preview-img"
+                          src={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/preview.png`)}
+                          alt={`Chứng từ ${selectedVoucher.voucherNo}`}
+                        />
+                      </div>
                     </div>
                     <div>
                       <h4>2. Raw Text bóc từ PDF (pypdf)</h4>
@@ -647,7 +638,7 @@ export function MoneyFlow() {
       )}
 
       {caseId && tab === "graph" && (
-        <div className="workspace">
+        <div className={`workspace ${selectedNode || selectedEdgeGroup ? "has-inspector" : ""}`}>
           <section aria-labelledby="graph-heading">
             <div className="graph-section-head">
               <h2 id="graph-heading">Biểu đồ mạng lưới dòng tiền</h2>
@@ -662,6 +653,19 @@ export function MoneyFlow() {
                 )}
               </div>
             </div>
+
+            {alerts[0] && (
+              <div className="alert-strip">
+                <span>
+                  <strong>Cảnh báo:</strong> {alerts[0].accountLabel ?? alerts[0].accountCode} ·{" "}
+                  {amountLabel(alerts[0].incomingVnd, "VND")} vào / {amountLabel(alerts[0].outgoingVnd, "VND")} ra
+                  {" "}({alerts[0].evidence.map((e) => e.reference ?? e.id).join(", ")})
+                </span>
+                <button type="button" className="link" disabled={busy} onClick={() => openAlert(alerts[0])}>
+                  Soi cụm cảnh báo →
+                </button>
+              </div>
+            )}
 
             <form className="filters" onSubmit={filterGraph}>
               <label>
@@ -722,122 +726,95 @@ export function MoneyFlow() {
             </div>
           </section>
 
-          <aside className="inspector-panel">
-            {selectedNode && nodeStats ? (
-              <div>
-                <div className="inspector-head">
-                  <h2>Chi tiết Tài khoản</h2>
-                  <button type="button" className="link" onClick={() => setSelectedNode(null)}>Đóng</button>
-                </div>
-                <p><strong>{selectedNode.label}</strong></p>
-                <p className="inspector-meta">
-                  {selectedNode.bankCode ?? "Ngân hàng"} · <code>{selectedNode.accountCode ?? "Chưa xác định"}</code>
-                </p>
-                <div className="inspector-stats">
-                  <div>
-                    <small>Tổng tiền vào ({nodeStats.inCount} GD)</small>
-                    <strong>{amountLabel(nodeStats.inAmt.toString(), "VND")}</strong>
+          {(selectedNode || selectedEdgeGroup) && (
+            <aside className="inspector-panel">
+              {selectedNode && nodeStats ? (
+                <div>
+                  <div className="inspector-head">
+                    <h2>Chi tiết Tài khoản</h2>
+                    <button type="button" className="link" onClick={() => setSelectedNode(null)}>Đóng</button>
                   </div>
-                  <div>
-                    <small>Tổng tiền ra ({nodeStats.outCount} GD)</small>
-                    <strong>{amountLabel(nodeStats.outAmt.toString(), "VND")}</strong>
-                  </div>
-                </div>
-                <h3>Chứng từ PDF liên quan ({nodeStats.relatedVouchers.length})</h3>
-                <ul className="inspector-list">
-                  {nodeStats.relatedVouchers.slice(0, 15).map((v) => (
-                    <li key={v.id}>
-                      <div><strong>{v.voucherNo}</strong> · {amountLabel(v.amountMinor, v.currency)}</div>
-                      <small>{v.debitName} → {v.creditName}</small>
-                      <div className="inspector-actions">
-                        <button type="button" className="link" onClick={() => openVoucherPdf(v)}>Xem PDF</button>
-                        <button type="button" className="link" onClick={() => inspectVoucherByRef(v.voucherNo)}>Soi Text/JSON</button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : selectedEdgeGroup ? (
-              <div>
-                <div className="inspector-head">
-                  <h2>Chi tiết Luồng chuyển tiền</h2>
-                  <button type="button" className="link" onClick={() => setSelectedEdgeGroup(null)}>Đóng</button>
-                </div>
-                <p>
-                  <strong>{nodeById.get(selectedEdgeGroup.source)?.label ?? selectedEdgeGroup.source}</strong>
-                  <br />→ <strong>{nodeById.get(selectedEdgeGroup.target)?.label ?? selectedEdgeGroup.target}</strong>
-                </p>
-                <p className="inspector-meta">
-                  {selectedEdgeGroup.count} giao dịch · Tổng{" "}
-                  <strong>{amountLabel(selectedEdgeGroup.totalMinor.toString(), selectedEdgeGroup.currency)}</strong>
-                </p>
-                <h3>Danh sách Ủy nhiệm chi ({selectedEdgeGroup.edges.length})</h3>
-                <ul className="inspector-list">
-                  {selectedEdgeGroup.edges.map((e) => (
-                    <li key={e.id}>
-                      <div>
-                        <strong>{e.reference ?? e.id}</strong> · {amountLabel(e.amountMinor, e.currency)}
-                      </div>
-                      <small>{formatTime(e.occurredAt)} · {statuses[e.reconciliationStatus]}</small>
-                      <div className="inspector-actions">
-                        <button type="button" className="link" onClick={() => openVoucherPdfByRef(e.reference)}>
-                          Xem PDF
-                        </button>
-                        <button type="button" className="link" onClick={() => inspectVoucherByRef(e.reference)}>
-                          Soi Text/JSON
-                        </button>
-                        <button type="button" className="link" onClick={() => openTransfer(e)}>
-                          File gốc
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                {detail && (
-                  <div className="detail">
-                    <h4>File nguồn · {detail.reference}</h4>
-                    <ul>
-                      {detail.sources.map((line) => (
-                        <li key={line.sourceId}>
-                          <a href={apiUrl(`/cases/${caseId}/imports/${line.importId}/source`)}>{line.filename}</a>
-                          {" · "}{line.description}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div>
-                <h2>Cảnh báo dòng tiền</h2>
-                {alerts.length === 0 && <p>Chưa có cảnh báo.</p>}
-                {alerts.map((alert) => (
-                  <button
-                    className="alert-card"
-                    type="button"
-                    key={alert.id}
-                    disabled={busy}
-                    aria-pressed={active?.id === alert.id}
-                    onClick={() => openAlert(alert)}
-                  >
-                    <strong>{alert.accountLabel ?? alert.accountCode}</strong>
-                    <span>{alert.reason}</span>
-                    <span>
-                      {amountLabel(alert.incomingVnd, "VND")} vào · {amountLabel(alert.outgoingVnd, "VND")} ra
-                    </span>
-                  </button>
-                ))}
-                {active && (
+                  <p><strong>{selectedNode.label}</strong></p>
                   <p className="inspector-meta">
-                    Bằng chứng: <strong>{active.evidence.map((line) => line.reference ?? line.id).join(" · ")}</strong>
+                    {selectedNode.bankCode ?? "Ngân hàng"} · <code>{selectedNode.accountCode ?? "Chưa xác định"}</code>
                   </p>
-                )}
-                <p className="inspector-tip">
-                  Mẹo: Click trực tiếp vào bất kỳ <strong>Node tài khoản</strong> hoặc <strong>Mũi tên</strong> trên sơ đồ để zoom vào và mở trực tiếp <strong>Ủy nhiệm chi PDF</strong> gốc.
-                </p>
-              </div>
-            )}
-          </aside>
+                  <div className="inspector-stats">
+                    <div>
+                      <small>Tổng tiền vào ({nodeStats.inCount} GD)</small>
+                      <strong>{amountLabel(nodeStats.inAmt.toString(), "VND")}</strong>
+                    </div>
+                    <div>
+                      <small>Tổng tiền ra ({nodeStats.outCount} GD)</small>
+                      <strong>{amountLabel(nodeStats.outAmt.toString(), "VND")}</strong>
+                    </div>
+                  </div>
+                  <h3>Chứng từ PDF liên quan ({nodeStats.relatedVouchers.length})</h3>
+                  <ul className="inspector-list">
+                    {nodeStats.relatedVouchers.slice(0, 15).map((v) => (
+                      <li key={v.id}>
+                        <div><strong>{v.voucherNo}</strong> · {amountLabel(v.amountMinor, v.currency)}</div>
+                        <small>{v.debitName} → {v.creditName}</small>
+                        <div className="inspector-actions">
+                          <button type="button" className="link" onClick={() => openVoucherPdf(v)}>Xem PDF</button>
+                          <button type="button" className="link" onClick={() => inspectVoucherByRef(v.voucherNo)}>Soi Text/JSON</button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : selectedEdgeGroup ? (
+                <div>
+                  <div className="inspector-head">
+                    <h2>Chi tiết Luồng chuyển tiền</h2>
+                    <button type="button" className="link" onClick={() => setSelectedEdgeGroup(null)}>Đóng</button>
+                  </div>
+                  <p>
+                    <strong>{nodeById.get(selectedEdgeGroup.source)?.label ?? selectedEdgeGroup.source}</strong>
+                    <br />→ <strong>{nodeById.get(selectedEdgeGroup.target)?.label ?? selectedEdgeGroup.target}</strong>
+                  </p>
+                  <p className="inspector-meta">
+                    {selectedEdgeGroup.count} giao dịch · Tổng{" "}
+                    <strong>{amountLabel(selectedEdgeGroup.totalMinor.toString(), selectedEdgeGroup.currency)}</strong>
+                  </p>
+                  <h3>Danh sách Ủy nhiệm chi ({selectedEdgeGroup.edges.length})</h3>
+                  <ul className="inspector-list">
+                    {selectedEdgeGroup.edges.map((e) => (
+                      <li key={e.id}>
+                        <div>
+                          <strong>{e.reference ?? e.id}</strong> · {amountLabel(e.amountMinor, e.currency)}
+                        </div>
+                        <small>{formatTime(e.occurredAt)} · {statuses[e.reconciliationStatus]}</small>
+                        <div className="inspector-actions">
+                          <button type="button" className="link" onClick={() => openVoucherPdfByRef(e.reference)}>
+                            Xem PDF
+                          </button>
+                          <button type="button" className="link" onClick={() => inspectVoucherByRef(e.reference)}>
+                            Soi Text/JSON
+                          </button>
+                          <button type="button" className="link" onClick={() => openTransfer(e)}>
+                            File gốc
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {detail && (
+                    <div className="detail">
+                      <h4>File nguồn · {detail.reference}</h4>
+                      <ul>
+                        {detail.sources.map((line) => (
+                          <li key={line.sourceId}>
+                            <a href={apiUrl(`/cases/${caseId}/imports/${line.importId}/source`)}>{line.filename}</a>
+                            {" · "}{line.description}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </aside>
+          )}
         </div>
       )}
 
@@ -847,17 +824,15 @@ export function MoneyFlow() {
             <div className="pdf-modal-head">
               <strong>{pdfModal.title}</strong>
               <div className="mf-header-actions">
-                <a href={pdfModal.url} target="_blank" rel="noopener noreferrer" className="link">Mở tab mới ↗</a>
+                <a href={pdfModal.url} target="_blank" rel="noopener noreferrer" className="link">Mở PDF tab mới ↗</a>
                 <a href={pdfModal.downloadUrl} className="link">Tải PDF</a>
                 <button type="button" className="btn-secondary" onClick={() => setPdfModal(null)}>Đóng</button>
               </div>
             </div>
-            <object className="pdf-modal-frame" data={`${pdfModal.url}#view=FitH`} type="application/pdf" aria-label={pdfModal.title}>
-              <div className="pdf-fallback">
-                <p>Trình duyệt không hỗ trợ xem PDF trực tiếp trong khung này.</p>
-                <a href={pdfModal.url} target="_blank" rel="noopener noreferrer" className="link">Mở file PDF trong tab mới ↗</a>
-              </div>
-            </object>
+            <div className="pdf-modal-body">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="pdf-modal-img" src={pdfModal.previewUrl} alt={pdfModal.title} />
+            </div>
           </div>
         </div>
       )}
