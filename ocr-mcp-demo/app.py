@@ -101,7 +101,7 @@ def _extract_unc_fields(raw_text: str) -> tuple[dict, dict]:
         if not val:
             return None
         cut = re.split(
-            r"\s+(?:B[AĂẰẮẲẴẶ]NG\s+CH[UƯ]|KE\s+TOAN|K[EẾ]\s+TO[AÁ]N|CH[UỦ]\s+T[AÀ]I\s+KHO[AẢ]N|Dien\s+thoai|ĐI[EỆ]N\s+THO[AẠ]I)",
+            r"\s+(?:B[AĂẰẮẲẴẶ]NG\s+CH[UƯỨỪỬỮỰ]|KE\s+TOAN|K[EẾ]\s+TO[AÁ]N|CH[UỦ]\s+T[AÀ]I\s+KHO[AẢ]N|Dien\s+thoai|ĐI[EỆ]N\s+THO[AẠ]I)",
             val,
             maxsplit=1,
             flags=re.IGNORECASE,
