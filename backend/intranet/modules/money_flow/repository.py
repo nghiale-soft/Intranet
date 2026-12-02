@@ -347,26 +347,26 @@ class PostgresRepository:
             self.require_case(conn, case_id)
             by_bank = conn.execute(
                 select(
-                    t.payment_vouchers.c.debit_bank_code,
-                    func.count(t.payment_vouchers.c.id).label("cnt"),
-                    func.coalesce(func.sum(t.payment_vouchers.c.amount), 0).label("total"),
+                    t.vouchers.c.debit_bank_code,
+                    func.count(t.vouchers.c.id).label("cnt"),
+                    func.coalesce(func.sum(t.vouchers.c.amount), 0).label("total"),
                 )
-                .where(t.payment_vouchers.c.case_id == case_id)
-                .group_by(t.payment_vouchers.c.debit_bank_code)
-                .order_by(func.count(t.payment_vouchers.c.id).desc())
+                .where(t.vouchers.c.case_id == case_id)
+                .group_by(t.vouchers.c.debit_bank_code)
+                .order_by(func.count(t.vouchers.c.id).desc())
             ).mappings().all()
             top_vouchers = conn.execute(
                 select(
-                    t.payment_vouchers.c.voucher_no,
-                    t.payment_vouchers.c.debit_bank_code,
-                    t.payment_vouchers.c.debit_name,
-                    t.payment_vouchers.c.credit_name,
-                    t.payment_vouchers.c.amount,
-                    t.payment_vouchers.c.currency,
-                    t.payment_vouchers.c.remarks,
+                    t.vouchers.c.voucher_no,
+                    t.vouchers.c.debit_bank_code,
+                    t.vouchers.c.debit_name,
+                    t.vouchers.c.credit_name,
+                    t.vouchers.c.amount,
+                    t.vouchers.c.currency,
+                    t.vouchers.c.remarks,
                 )
-                .where(t.payment_vouchers.c.case_id == case_id)
-                .order_by(t.payment_vouchers.c.amount.desc())
+                .where(t.vouchers.c.case_id == case_id)
+                .order_by(t.vouchers.c.amount.desc())
                 .limit(20)
             ).mappings().all()
             return {
