@@ -33,7 +33,7 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
-            "name": "search_vouchers",
+            "name": "list_vouchers",
             "description": "Tìm kiếm chứng từ Ủy nhiệm chi (payment_vouchers) trong hồ sơ theo từ khóa (mã CT, tên, số TK, nội dung), ngân hàng Big 4 hoặc khoảng số tiền VND.",
             "parameters": {
                 "type": "object",
@@ -50,7 +50,7 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
-            "name": "get_account_summary",
+            "name": "account_stats",
             "description": "Tra cứu tổng hợp dòng tiền vào/ra và danh sách đối tác chuyển tiền của một tài khoản theo tên hoặc số tài khoản.",
             "parameters": {
                 "type": "object",
@@ -64,7 +64,7 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
-            "name": "get_alert_details",
+            "name": "alert_checklist",
             "description": "Lấy kết quả chấm điểm chi tiết 7 tiêu chí AML/gian lận (Positive/Negative, điểm rủi ro, điều luật) của các tài khoản cảnh báo.",
             "parameters": {
                 "type": "object",
@@ -77,7 +77,7 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
-            "name": "search_legal_docs",
+            "name": "law_search",
             "description": "Tìm kiếm điều luật, Thông tư NHNN, quy trình đối chiếu Big 4 hoặc mẫu STR trong kho tri thức pgvector.",
             "parameters": {
                 "type": "object",
@@ -91,7 +91,7 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
-            "name": "run_readonly_sql",
+            "name": "run_sql",
             "description": (
                 "Chạy câu lệnh SQL SELECT chỉ đọc trên PostgreSQL để trả lời các câu hỏi tổng hợp/lọc phức tạp ngoài kịch bản có sẵn. "
                 "LUÔN dùng tham số :case_id để lọc hồ sơ hiện tại. " + DB_SCHEMA_SUMMARY
@@ -270,17 +270,17 @@ def execute_tool(repo, case_id: str, name: str, raw_args: str) -> str:
 
     engine = getattr(repo, "engine", None)
     try:
-        if name == "get_alert_details":
+        if name == "alert_checklist":
             result = _get_alert_details(repo, case_id, args)
         elif engine is None:
             result = {"error": "Cơ sở dữ liệu không khả dụng cho công cụ này."}
-        elif name == "search_vouchers":
+        elif name == "list_vouchers":
             result = _search_vouchers(engine, case_id, args)
-        elif name == "get_account_summary":
+        elif name == "account_stats":
             result = _get_account_summary(engine, case_id, args)
-        elif name == "search_legal_docs":
+        elif name == "law_search":
             result = {"docs": search_knowledge(engine, str(args.get("query") or ""), limit=3)}
-        elif name == "run_readonly_sql":
+        elif name == "run_sql":
             result = run_readonly_sql(engine, case_id, str(args.get("sql") or ""))
         else:
             result = {"error": f"Tool không tồn tại: {name}"}

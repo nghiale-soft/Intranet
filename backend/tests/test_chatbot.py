@@ -170,7 +170,7 @@ class ChatbotTest(unittest.TestCase):
                 validate_readonly_sql(bad)
 
     def test_execute_tool_get_alert_details(self):
-        out = json.loads(execute_tool(FakeRepo(), "c1", "get_alert_details", "{}"))
+        out = json.loads(execute_tool(FakeRepo(), "c1", "alert_checklist", "{}"))
         self.assertEqual(out["count"], 1)
         self.assertEqual(out["alerts"][0]["accountCode"], "ACC-1")
 
