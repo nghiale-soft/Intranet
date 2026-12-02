@@ -539,12 +539,21 @@ export function MoneyFlow() {
                 <hr className="section-divider" />
                 <div className="card-head">
                   <h3>Tải lên chứng từ Ủy nhiệm chi (PDF / Ảnh / JSON)</h3>
-                  <div className="mf-header-actions">
+                  <div className="mf-header-actions" style={{ flexWrap: "wrap", gap: "8px" }}>
                     <a href={apiUrl("/demo-sample.pdf")} className="link">
-                      Tải mẫu 1: CHUNG_TU_DEMO.pdf (PDF ảnh) ↓
+                      PDF ảnh (VTB) ↓
                     </a>
-                    <a href={apiUrl("/demo-sample-2.png")} className="link">
-                      Tải mẫu 2: CHUNG_TU_DEMO_2.png (Ảnh PNG) ↓
+                    <a href={apiUrl("/demo-samples/vtb.png")} className="link">
+                      VTB.png ↓
+                    </a>
+                    <a href={apiUrl("/demo-samples/vcb.png")} className="link">
+                      VCB.png ↓
+                    </a>
+                    <a href={apiUrl("/demo-samples/bidv.png")} className="link">
+                      BIDV.png ↓
+                    </a>
+                    <a href={apiUrl("/demo-samples/agr.png")} className="link">
+                      AGR.png ↓
                     </a>
                   </div>
                 </div>

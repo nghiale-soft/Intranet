@@ -112,12 +112,25 @@ def create_blueprint(repo):
 
     @bp.get("/demo-sample-2.png")
     def demo_sample_2_png():
-        sample = Path(__file__).resolve().parents[4] / "mock" / "vouchers" / "big4" / "CHUNG_TU_DEMO_2.png"
+        return demo_sample_bank_png("vtb")
+
+    @bp.get("/demo-samples/<bank_key>.png")
+    def demo_sample_bank_png(bank_key):
+        mapping = {
+            "vtb": "CHUNG_TU_DEMO_VTB.png",
+            "vcb": "CHUNG_TU_DEMO_VCB.png",
+            "bidv": "CHUNG_TU_DEMO_BIDV.png",
+            "agr": "CHUNG_TU_DEMO_AGR.png",
+        }
+        fname = mapping.get(bank_key.lower())
+        if not fname:
+            raise LookupError("Không tìm thấy mẫu PNG cho ngân hàng này.")
+        sample = Path(__file__).resolve().parents[4] / "mock" / "vouchers" / "big4" / fname
         if not sample.is_file():
-            sample = Path("/app/mock/vouchers/big4/CHUNG_TU_DEMO_2.png")
+            sample = Path("/app/mock/vouchers/big4") / fname
         if not sample.is_file():
-            raise LookupError("Không tìm thấy file CHUNG_TU_DEMO_2.png.")
-        return send_file(sample, mimetype="image/png", as_attachment=True, download_name="CHUNG_TU_DEMO_2.png", max_age=0)
+            raise LookupError(f"Không tìm thấy file {fname}.")
+        return send_file(sample, mimetype="image/png", as_attachment=True, download_name=fname, max_age=0)
 
     @bp.post("/cases/<case_id>/imports/preview")
     def preview_upload(case_id):
