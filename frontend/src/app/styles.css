@@ -51,28 +51,40 @@ body { margin: 0; background: var(--background); color: var(--foreground); }
   margin-bottom: 14px;
 }
 
-.edms-logo {
-  width: 36px;
-  height: 36px;
+.edms-logo-box {
+  width: 42px;
+  height: 42px;
   border-radius: 8px;
   background: #ffffff;
-  color: var(--primary);
-  font-weight: 800;
-  font-size: 13px;
+  padding: 5px;
   display: grid;
   place-items: center;
-  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+
+.edms-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .edms-brand-title {
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.2;
 }
 
 .edms-brand-sub {
   font-size: 11px;
-  opacity: 0.8;
+  opacity: 0.85;
+}
+
+.edms-nav-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  opacity: 0.72;
+  padding: 2px 10px 8px;
 }
 
 .edms-nav {
@@ -81,6 +93,10 @@ body { margin: 0; background: var(--background); color: var(--foreground); }
 }
 
 .edms-nav-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -89,6 +105,12 @@ body { margin: 0; background: var(--background); color: var(--foreground); }
   border-radius: var(--radius);
   font-size: 13.5px;
   font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.edms-nav-item:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .edms-nav-item.is-active {
@@ -97,23 +119,47 @@ body { margin: 0; background: var(--background); color: var(--foreground); }
   font-weight: 600;
 }
 
-.edms-nav-item.is-disabled {
-  color: rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.06);
-}
-
 .edms-nav-badge {
   font-size: 11px;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(2, 83, 198, 0.12);
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.edms-nav-item.is-disabled .edms-nav-badge {
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.9);
+.edms-nav-item.is-active .edms-nav-badge {
+  background: rgba(2, 83, 198, 0.14);
+  color: var(--primary);
+}
+
+.edms-nav-badge.is-alert {
+  background: #d9530f;
+  color: #ffffff;
+}
+
+.edms-case-pill {
+  font-size: 11.5px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.18);
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.section-divider {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 18px 0;
+}
+
+.status-banner {
+  font-size: 13px;
+  color: var(--primary);
+  margin-bottom: 10px;
 }
 
 .edms-sidebar-footer {

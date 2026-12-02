@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { EdmsShell, type MoneyFlowView } from "../../components/EdmsShell";
 import {
   amountLabel,
   apiUrl,
@@ -63,7 +64,7 @@ export function MoneyFlow() {
   const [busy, setBusy] = useState(false);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"graph" | "alerts" | "transfers" | "vouchers">("graph");
+  const [tab, setTab] = useState<MoneyFlowView>("graph");
 
   const nodeById = useMemo(() => {
     const map = new Map<string, GraphNode>();
@@ -328,117 +329,98 @@ export function MoneyFlow() {
   }, [selectedNode, graph.elements.edges, vouchers]);
 
   return (
-    <main>
-      <header className="mf-header">
-        <div>
-          <p className="eyebrow">Intranet QLTT · Big 4 Multi-Bank</p>
-          <h1>Phân tích dòng tiền &amp; Bóc tách Chứng từ PDF</h1>
-        </div>
-        <div className="mf-header-actions">
-          <button type="button" disabled={busy} onClick={seedVouchersDemo}>
-            Nạp 132 Chứng từ lẻ Big 4 (PDF)
-          </button>
-          <button type="button" className="btn-secondary" disabled={busy} onClick={seedXmlDemo}>
-            Nạp 7 Sao kê XML
-          </button>
-        </div>
-      </header>
-
-      {caseId && (
-        <div className="kpi-grid" aria-label="Tổng quan hồ sơ">
-          <div className="kpi-card">
-            <span className="kpi-label">Tài khoản Big 4</span>
-            <strong className="kpi-value">{accounts.length}</strong>
-            <span className="kpi-sub">{graph.elements.nodes.length} nút trên sơ đồ</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">Chứng từ PDF lẻ đã bóc</span>
-            <strong className="kpi-value">{vouchers.length}</strong>
-            <span className="kpi-sub">Mỗi tờ 1 file PDF riêng biệt</span>
-          </div>
-          <div className="kpi-card">
-            <span className="kpi-label">Giao dịch đối soát</span>
-            <strong className="kpi-value">{graph.elements.edges.length}</strong>
-            <span className="kpi-sub">Click mũi tên xem PDF gốc</span>
-          </div>
-          <div className="kpi-card kpi-alert">
-            <span className="kpi-label">Cảnh báo đáng ngờ</span>
-            <strong className="kpi-value">{alerts.length}</strong>
-            <span className="kpi-sub">
-              {alerts[0] ? `${alerts[0].accountLabel ?? alerts[0].accountCode}` : "Không có cảnh báo"}
-            </span>
-          </div>
-        </div>
-      )}
-
-      <section aria-label="Hồ sơ và nhập dữ liệu" className="upload-panel">
-        <form onSubmit={createCase}>
-          <label>
-            Tên hồ sơ
-            <input value={caseName} onChange={(e) => setCaseName(e.target.value)} required maxLength={160} />
-          </label>
-          <button disabled={busy}>Tạo hồ sơ mới</button>
-        </form>
-        {caseId && (
-          <form onSubmit={importFiles}>
-            <label>
-              Tải thêm chứng từ / sao kê (PDF, JSON, XML)
-              <input
-                type="file"
-                name="files"
-                accept=".pdf,.json,.xml,application/pdf,application/json,text/xml,application/xml"
-                multiple
-                required
-              />
-            </label>
-            <button disabled={busy}>Nhập chứng từ</button>
-          </form>
-        )}
-        {busy && <p role="status">Đang xử lý dữ liệu…</p>}
+    <EdmsShell
+      activeView={tab}
+      onSelectView={setTab}
+      caseLabel={caseId ? caseName : undefined}
+      counts={{
+        vouchers: vouchers.length,
+        nodes: graph.elements.nodes.length,
+        alerts: alerts.length,
+        transfers: graph.elements.edges.length,
+      }}
+    >
+      <main>
+        {busy && <p role="status" className="status-banner">Đang xử lý dữ liệu…</p>}
         {success && <p role="status" className="status-ok">{success}</p>}
         {error && <p className="error" role="alert">{error}</p>}
-      </section>
 
-      {caseId && (
-        <div className="edms-tabs" role="tablist" aria-label="4 màn hình nghiệp vụ">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "graph"}
-            className={`edms-tab ${tab === "graph" ? "is-active" : ""}`}
-            onClick={() => setTab("graph")}
-          >
-            1. Biểu đồ mạng lưới ({graph.elements.nodes.length} nút)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "vouchers"}
-            className={`edms-tab ${tab === "vouchers" ? "is-active" : ""}`}
-            onClick={() => setTab("vouchers")}
-          >
-            2. Kho Chứng từ PDF lẻ ({vouchers.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "alerts"}
-            className={`edms-tab ${tab === "alerts" ? "is-active" : ""}`}
-            onClick={() => setTab("alerts")}
-          >
-            3. Cảnh báo &amp; STR ({alerts.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "transfers"}
-            className={`edms-tab ${tab === "transfers" ? "is-active" : ""}`}
-            onClick={() => setTab("transfers")}
-          >
-            4. Tra cứu Giao dịch ({graph.elements.edges.length})
-          </button>
-        </div>
-      )}
+        {caseId && (
+          <div className="kpi-grid" aria-label="Tổng quan hồ sơ">
+            <div className="kpi-card">
+              <span className="kpi-label">Tài khoản Big 4</span>
+              <strong className="kpi-value">{accounts.length}</strong>
+              <span className="kpi-sub">{graph.elements.nodes.length} nút trên sơ đồ</span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Chứng từ PDF lẻ đã bóc</span>
+              <strong className="kpi-value">{vouchers.length}</strong>
+              <span className="kpi-sub">VTB · VCB · BIDV · Agribank</span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Giao dịch đối soát</span>
+              <strong className="kpi-value">{graph.elements.edges.length}</strong>
+              <span className="kpi-sub">Click mũi tên xem PDF gốc</span>
+            </div>
+            <div className="kpi-card kpi-alert">
+              <span className="kpi-label">Cảnh báo đáng ngờ</span>
+              <strong className="kpi-value">{alerts.length}</strong>
+              <span className="kpi-sub">
+                {alerts[0] ? `${alerts[0].accountLabel ?? alerts[0].accountCode}` : "Không có cảnh báo"}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {tab === "intake" && (
+          <section aria-label="Tiếp nhận hồ sơ và nhập dữ liệu" className="upload-panel">
+            <h2>1. Tạo hồ sơ hoặc nạp nhanh bộ dữ liệu mẫu</h2>
+            <form onSubmit={createCase}>
+              <label>
+                Tên hồ sơ mới
+                <input value={caseName} onChange={(e) => setCaseName(e.target.value)} required maxLength={160} />
+              </label>
+              <button disabled={busy}>Tạo hồ sơ trống</button>
+              <button type="button" className="btn-secondary" disabled={busy} onClick={seedVouchersDemo}>
+                Nạp 132 Chứng từ lẻ Big 4 (PDF)
+              </button>
+              <button type="button" className="btn-secondary" disabled={busy} onClick={seedXmlDemo}>
+                Nạp 7 Sao kê XML
+              </button>
+            </form>
+
+            {caseId && (
+              <>
+                <hr className="section-divider" />
+                <h2>2. Tải lên chứng từ PDF Ủy nhiệm chi / JSON / XML vào hồ sơ</h2>
+                <p className="inspector-meta">
+                  Hệ thống tự nhận diện mẫu 4 ngân hàng <strong>Big 4 (VietinBank, Vietcombank, BIDV, Agribank)</strong>, bóc Raw Text bằng <code>pypdf</code>, chuẩn hóa Canonical JSON, lưu PostgreSQL và tự động cập nhật Sơ đồ + Cảnh báo.
+                </p>
+                <form onSubmit={importFiles}>
+                  <label>
+                    Chọn 1 hoặc nhiều file chứng từ / sao kê (PDF, JSON, XML)
+                    <input
+                      type="file"
+                      name="files"
+                      accept=".pdf,.json,.xml,application/pdf,application/json,text/xml,application/xml"
+                      multiple
+                      required
+                    />
+                  </label>
+                  <button disabled={busy}>Bóc tách &amp; Nạp vào DB</button>
+                </form>
+                <div className="mf-header-actions" style={{ marginTop: "12px" }}>
+                  <button type="button" className="btn-secondary" onClick={() => setTab("vouchers")}>
+                    Xem Kho Chứng từ PDF ({vouchers.length}) →
+                  </button>
+                  <button type="button" onClick={() => setTab("graph")}>
+                    Mở Sơ đồ Dòng tiền ({graph.elements.nodes.length} nút) →
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
       {caseId && tab === "vouchers" && (
         <section aria-label="Kho Chứng từ Ủy nhiệm chi lẻ đã bóc tách">
@@ -861,6 +843,7 @@ export function MoneyFlow() {
           </div>
         </div>
       )}
-    </main>
+      </main>
+    </EdmsShell>
   );
 }
