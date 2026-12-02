@@ -1376,3 +1376,214 @@ label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; color: #47
   padding: 0 14px;
   font-size: 13px;
 }
+
+/* ===== USER DROPDOWN & SETTINGS ===== */
+.edms-user-wrap {
+  position: relative;
+}
+
+.edms-user-wrap .edms-user-pill {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  height: 36px;
+  padding: 0 12px 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.edms-user-wrap .edms-user-pill:hover {
+  border-color: var(--primary);
+  background: #f8fafc;
+}
+
+.edms-caret {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.edms-user-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 210px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  padding: 4px;
+  z-index: 60;
+}
+
+.edms-dropdown-item {
+  width: 100%;
+  height: 34px;
+  justify-content: flex-start;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.edms-dropdown-item:hover:not(:disabled) {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+/* ===== SAMPLE DOWNLOAD DROPDOWN & OCR PLACEHOLDER ===== */
+.sample-dropdown-wrap {
+  position: relative;
+}
+
+.sample-dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 270px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  padding: 6px;
+  display: grid;
+  gap: 2px;
+  z-index: 50;
+}
+
+.sample-dropdown-menu a {
+  display: block;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.sample-dropdown-menu a:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.ocr-preview-slot {
+  width: 100%;
+  min-height: 240px;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.ocr-empty-placeholder {
+  flex: 1;
+  min-height: 240px;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 24px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.ocr-empty-placeholder strong {
+  color: #334155;
+  font-size: 14px;
+}
+
+/* ===== INTAKE DASHBOARD CHARTS ===== */
+.intake-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.intake-chart-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.intake-chart-card h3 {
+  margin: 0;
+  font-size: 14.5px;
+}
+
+.bank-bars-list {
+  display: grid;
+  gap: 10px;
+}
+
+.bank-bar-row {
+  display: grid;
+  gap: 4px;
+}
+
+.bank-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.bank-bar-track {
+  height: 10px;
+  background: #f1f5f9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.bank-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.risk-stack-bar {
+  display: flex;
+  height: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #f1f5f9;
+}
+
+.risk-seg { height: 100%; }
+.risk-high { background: #ff4d4f; }
+.risk-med { background: #faad14; }
+.risk-ok { background: #52c41a; }
+
+.risk-legend-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.risk-legend-item {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .intake-charts-grid { grid-template-columns: 1fr; }
+}

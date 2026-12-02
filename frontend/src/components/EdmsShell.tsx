@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BASE_PATH } from "../features/money-flow/api";
 
 export type MoneyFlowView = "intake" | "vouchers" | "graph" | "alerts" | "transfers";
@@ -42,14 +42,30 @@ export function EdmsShell({
   onSelectView,
   counts,
   caseLabel,
+  onOpenSettings,
   children,
 }: {
   activeView: MoneyFlowView;
   onSelectView: (view: MoneyFlowView) => void;
   counts: NavCounts;
   caseLabel?: string;
+  onOpenSettings?: () => void;
   children: ReactNode;
 }) {
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [userMenuOpen]);
+
   return (
     <div className="edms-app">
       {/* Full-width white Header mirroring edms-web AppHeader */}
@@ -69,9 +85,32 @@ export function EdmsShell({
           <button type="button" className="btn btn-primary btn-sm" onClick={() => onSelectView("intake")}>
             + Tải chứng từ PDF
           </button>
-          <div className="edms-user-pill">
-            <span className="edms-avatar">QL</span>
-            <span>Cán bộ QLTT</span>
+          <div className="edms-user-wrap" ref={menuRef}>
+            <button
+              type="button"
+              className="edms-user-pill"
+              aria-expanded={userMenuOpen}
+              onClick={() => setUserMenuOpen((v) => !v)}
+            >
+              <span className="edms-avatar">QL</span>
+              <span>Cán bộ QLTT</span>
+              <span className="edms-caret">▾</span>
+            </button>
+            {userMenuOpen && (
+              <div className="edms-user-dropdown" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="edms-dropdown-item"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    onOpenSettings?.();
+                  }}
+                >
+                  Cài đặt &amp; Dữ liệu Demo
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </header>

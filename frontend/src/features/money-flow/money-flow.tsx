@@ -407,6 +407,41 @@ export function MoneyFlow() {
     return { inAmt, outAmt, inCount, outCount, relatedVouchers };
   }, [selectedNode, graph.elements.edges, vouchers]);
 
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sampleMenuOpen, setSampleMenuOpen] = useState(false);
+
+  const intakeStats = useMemo(() => {
+    const bankMeta = [
+      { code: "VTB", label: "VietinBank", color: "#0253c6" },
+      { code: "VCB", label: "Vietcombank", color: "#006838" },
+      { code: "BIDV", label: "BIDV", color: "#006b68" },
+      { code: "AGRIBANK", label: "Agribank", color: "#9e1b32" },
+    ];
+    const counts = new Map<string, { count: number; total: number }>();
+    for (const b of bankMeta) counts.set(b.code, { count: 0, total: 0 });
+    for (const v of vouchers) {
+      const code = v.debitBankCode || "VTB";
+      const cur = counts.get(code) ?? { count: 0, total: 0 };
+      cur.count += 1;
+      cur.total += Number(v.amountMinor || 0);
+      counts.set(code, cur);
+    }
+    const maxCount = Math.max(1, ...Array.from(counts.values()).map((x) => x.count));
+    const banks = bankMeta.map((b) => {
+      const stat = counts.get(b.code) ?? { count: 0, total: 0 };
+      return {
+        ...b,
+        count: stat.count,
+        totalVnd: stat.total,
+        pct: Math.round((stat.count / maxCount) * 100),
+      };
+    });
+    const highAlerts = alerts.filter((a) => a.severity === "HIGH").length;
+    const medAlerts = alerts.length - highAlerts;
+    const normalAccounts = Math.max(0, accounts.length - alerts.length);
+    return { banks, highAlerts, medAlerts, normalAccounts, totalAccounts: Math.max(1, accounts.length) };
+  }, [vouchers, alerts, accounts]);
+
   const [legalModal, setLegalModal] = useState<{
     ref: string;
     docs: { docCode: string; title: string; articleRef: string; content: string }[];
@@ -479,6 +514,7 @@ export function MoneyFlow() {
       activeView={tab}
       onSelectView={setTab}
       caseLabel={caseId ? caseName : undefined}
+      onOpenSettings={() => setSettingsOpen(true)}
       counts={{
         vouchers: vouchers.length,
         nodes: graph.elements.nodes.length,
@@ -491,7 +527,7 @@ export function MoneyFlow() {
         {success && <p role="status" className="status-ok">{success}</p>}
         {error && <p className="error" role="alert">{error}</p>}
 
-        {caseId && (
+        {caseId && tab === "intake" && (
           <div className="kpi-grid" aria-label="Tổng quan hồ sơ">
             <div className="kpi-card">
               <span className="kpi-label">Tài khoản Big 4</span>
@@ -519,65 +555,66 @@ export function MoneyFlow() {
         )}
 
         {tab === "intake" && (
-          <section aria-label="Tiếp nhận hồ sơ và nhập chứng từ PDF" className="edms-card">
-            <div className="card-head">
-              <h2>Tiếp nhận &amp; Nhập chứng từ PDF</h2>
-              <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={seedVouchersDemo}>
-                Nạp lại 132 tờ PDF mẫu Big 4
-              </button>
-            </div>
-            <form onSubmit={createCase} className="inline-form">
-              <label>
-                Tên hồ sơ mới
-                <input value={caseName} onChange={(e) => setCaseName(e.target.value)} required maxLength={160} />
-              </label>
-              <button className="btn btn-outline" disabled={busy}>Tạo hồ sơ trống</button>
-            </form>
-
-            {caseId && (
-              <>
-                <hr className="section-divider" />
-                <div className="card-head">
-                  <h3>Tải lên chứng từ Ủy nhiệm chi (PDF / Ảnh / JSON)</h3>
-                  <div className="mf-header-actions" style={{ flexWrap: "wrap", gap: "8px" }}>
-                    <a href={apiUrl("/demo-sample.pdf")} className="link">
-                      PDF ảnh (VTB) ↓
-                    </a>
-                    <a href={apiUrl("/demo-samples/vtb.png")} className="link">
-                      VTB.png ↓
-                    </a>
-                    <a href={apiUrl("/demo-samples/vcb.png")} className="link">
-                      VCB.png ↓
-                    </a>
-                    <a href={apiUrl("/demo-samples/bidv.png")} className="link">
-                      BIDV.png ↓
-                    </a>
-                    <a href={apiUrl("/demo-samples/agr.png")} className="link">
-                      AGR.png ↓
-                    </a>
-                  </div>
+          <>
+            <section aria-label="Tiếp nhận hồ sơ và nhập chứng từ PDF" className="edms-card">
+              <div className="card-head">
+                <h3>Tải lên chứng từ Ủy nhiệm chi (PDF / Ảnh / JSON)</h3>
+                <div className="sample-dropdown-wrap">
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={() => setSampleMenuOpen((v) => !v)}
+                  >
+                    Tải file mẫu ▾
+                  </button>
+                  {sampleMenuOpen && (
+                    <div className="sample-dropdown-menu" onMouseLeave={() => setSampleMenuOpen(false)}>
+                      <a href={apiUrl("/demo-sample.pdf")} onClick={() => setSampleMenuOpen(false)}>
+                        CHUNG_TU_DEMO.pdf (PDF ảnh VTB)
+                      </a>
+                      <a href={apiUrl("/demo-samples/vtb.png")} onClick={() => setSampleMenuOpen(false)}>
+                        CHUNG_TU_DEMO_VTB.png (VietinBank)
+                      </a>
+                      <a href={apiUrl("/demo-samples/vcb.png")} onClick={() => setSampleMenuOpen(false)}>
+                        CHUNG_TU_DEMO_VCB.png (Vietcombank)
+                      </a>
+                      <a href={apiUrl("/demo-samples/bidv.png")} onClick={() => setSampleMenuOpen(false)}>
+                        CHUNG_TU_DEMO_BIDV.png (BIDV)
+                      </a>
+                      <a href={apiUrl("/demo-samples/agr.png")} onClick={() => setSampleMenuOpen(false)}>
+                        CHUNG_TU_DEMO_AGR.png (Agribank)
+                      </a>
+                    </div>
+                  )}
                 </div>
-                <p className="muted-text">
-                  Hỗ trợ tự nhận diện mẫu <strong>VietinBank, Vietcombank, BIDV, Agribank</strong>: PDF chữ bóc qua <code>pypdf</code>, PDF ảnh scan và file ảnh (<code>.png</code>, <code>.jpg</code>...) tự động gọi <strong>OCR MCP</strong> (<code>doc_type=&quot;unc&quot;</code>).
-                </p>
-                <form onSubmit={previewImportFiles} className="inline-form">
-                  <label>
-                    Chọn 1 hoặc nhiều file chứng từ (PDF, PNG/JPG, JSON)
-                    <input
-                      type="file"
-                      name="files"
-                      accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.json,application/pdf,image/*,application/json"
-                      multiple
-                      required
-                    />
-                  </label>
-                  <button className="btn btn-primary" disabled={busy}>Bóc tách &amp; Xem trước</button>
-                </form>
+              </div>
+              <p className="muted-text">
+                Hỗ trợ tự nhận diện mẫu <strong>VietinBank, Vietcombank, BIDV, Agribank</strong>: PDF chữ bóc qua <code>pypdf</code>, PDF ảnh scan và file ảnh (<code>.png</code>, <code>.jpg</code>...) tự động gọi <strong>OCR MCP</strong> (<code>doc_type=&quot;unc&quot;</code>).
+              </p>
+              <form onSubmit={previewImportFiles} className="inline-form">
+                <label>
+                  Chọn 1 hoặc nhiều file chứng từ (PDF, PNG/JPG, JSON)
+                  <input
+                    type="file"
+                    name="files"
+                    accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.json,application/pdf,image/*,application/json"
+                    multiple
+                    required
+                  />
+                </label>
+                <button className="btn btn-primary" disabled={busy}>Quét OCR chứng từ</button>
+              </form>
 
-                {pendingImports.length > 0 && (
-                  <div className="preview-confirm-box">
+              <div className="ocr-preview-slot">
+                {pendingImports.length === 0 ? (
+                  <div className="ocr-empty-placeholder">
+                    <strong>Khung xem trước kết quả OCR chứng từ</strong>
+                    <span>Chọn file chứng từ (PDF ảnh / PNG / JSON) và bấm &ldquo;Quét OCR chứng từ&rdquo; để xem trước dữ liệu bóc tách tại đây trước khi lưu PostgreSQL.</span>
+                  </div>
+                ) : (
+                  <div className="preview-confirm-box" style={{ marginTop: 0 }}>
                     <div className="card-head">
-                      <h3>Xem trước chứng từ trước khi lưu DB ({pendingImports.length} file)</h3>
+                      <h3>Kết quả quét OCR trước khi lưu DB ({pendingImports.length} file)</h3>
                       <div className="action-row" style={{ marginTop: 0 }}>
                         <button type="button" className="btn-secondary" disabled={busy} onClick={() => setPendingImports([])}>
                           Hủy bỏ
@@ -612,31 +649,71 @@ export function MoneyFlow() {
                     ))}
                   </div>
                 )}
+              </div>
+            </section>
 
-                <div className="action-row">
-                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setTab("vouchers")}>
-                    Mở Kho Chứng từ PDF ({vouchers.length})
-                  </button>
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setTab("graph")}>
-                    Mở Sơ đồ Dòng tiền ({graph.elements.nodes.length} nút)
-                  </button>
-                </div>
-
-                <hr className="section-divider" />
-                <div className="demo-settings-box">
-                  <div>
-                    <strong>Cài đặt dữ liệu demo</strong>
-                    <p className="muted-text" style={{ margin: "2px 0 0" }}>
-                      Xóa toàn bộ chứng từ nhập thủ công (ví dụ <code>CHUNG_TU_DEMO.pdf</code> / node Lê Quý) để đưa hồ sơ về đúng 132 chứng từ gốc.
-                    </p>
+            {caseId && (
+              <section className="intake-charts-grid" aria-label="Biểu đồ thống kê hồ sơ">
+                <div className="intake-chart-card">
+                  <h3>Phân bổ Chứng từ &amp; Dòng tiền theo Big 4</h3>
+                  <div className="bank-bars-list">
+                    {intakeStats.banks.map((b) => (
+                      <div key={b.code} className="bank-bar-row">
+                        <div className="bank-bar-label">
+                          <span>{b.label}</span>
+                          <strong>{b.count} tờ · {(b.totalVnd / 1_000_000_000).toFixed(1)} tỷ</strong>
+                        </div>
+                        <div className="bank-bar-track">
+                          <div
+                            className="bank-bar-fill"
+                            style={{ width: `${Math.max(4, b.pct)}%`, backgroundColor: b.color }}
+                          />
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={resetDemoData}>
-                    Xóa dữ liệu nhập thêm (Đặt lại demo)
-                  </button>
                 </div>
-              </>
+
+                <div className="intake-chart-card">
+                  <h3>Phân loại Mức độ Rủi ro Tài khoản ({accounts.length} TK)</h3>
+                  <div className="risk-stack-bar" aria-label="Tỷ lệ mức độ rủi ro">
+                    <div
+                      className="risk-seg risk-high"
+                      style={{ width: `${(intakeStats.highAlerts / intakeStats.totalAccounts) * 100}%` }}
+                      title={`Rủi ro cao: ${intakeStats.highAlerts}`}
+                    />
+                    <div
+                      className="risk-seg risk-med"
+                      style={{ width: `${(intakeStats.medAlerts / intakeStats.totalAccounts) * 100}%` }}
+                      title={`Cần kiểm tra: ${intakeStats.medAlerts}`}
+                    />
+                    <div
+                      className="risk-seg risk-ok"
+                      style={{ width: `${(intakeStats.normalAccounts / intakeStats.totalAccounts) * 100}%` }}
+                      title={`Bình thường: ${intakeStats.normalAccounts}`}
+                    />
+                  </div>
+                  <div className="risk-legend-grid">
+                    <div className="risk-legend-item">
+                      <span className="dot" style={{ background: "#ff4d4f" }} />
+                      <span>Rủi ro cao (HIGH)</span>
+                      <strong>{intakeStats.highAlerts} TK</strong>
+                    </div>
+                    <div className="risk-legend-item">
+                      <span className="dot" style={{ background: "#faad14" }} />
+                      <span>Cần kiểm tra (MEDIUM)</span>
+                      <strong>{intakeStats.medAlerts} TK</strong>
+                    </div>
+                    <div className="risk-legend-item">
+                      <span className="dot" style={{ background: "#52c41a" }} />
+                      <span>Bình thường</span>
+                      <strong>{intakeStats.normalAccounts} TK</strong>
+                    </div>
+                  </div>
+                </div>
+              </section>
             )}
-          </section>
+          </>
         )}
 
       {caseId && tab === "vouchers" && (
@@ -1245,6 +1322,69 @@ export function MoneyFlow() {
                   </article>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {settingsOpen && (
+        <div className="pdf-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setSettingsOpen(false)}>
+          <div className="legal-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="pdf-modal-head">
+              <strong>Cài đặt hệ thống &amp; Dữ liệu Demo</strong>
+              <button type="button" className="btn-secondary" onClick={() => setSettingsOpen(false)}>
+                Đóng
+              </button>
+            </div>
+            <div className="legal-modal-body">
+              <div className="legal-doc-card">
+                <div className="legal-doc-ref">Dữ liệu Demo 132 Chứng từ Big 4</div>
+                <p className="legal-doc-content">
+                  Nạp lại bộ 132 Ủy nhiệm chi chuẩn Big 4 hoặc xóa toàn bộ chứng từ nhập thủ công để đưa hồ sơ về trạng thái gốc.
+                </p>
+                <div className="action-row" style={{ marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={busy}
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      void seedVouchersDemo();
+                    }}
+                  >
+                    Nạp lại 132 tờ PDF mẫu Big 4
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={busy || !caseId}
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      void resetDemoData();
+                    }}
+                  >
+                    Xóa dữ liệu nhập thêm (Đặt lại demo)
+                  </button>
+                </div>
+              </div>
+
+              <div className="legal-doc-card">
+                <div className="legal-doc-ref">Tạo hồ sơ trống mới</div>
+                <form
+                  onSubmit={(e) => {
+                    setSettingsOpen(false);
+                    void createCase(e);
+                  }}
+                  className="inline-form"
+                  style={{ marginBottom: 0 }}
+                >
+                  <label style={{ flex: 1 }}>
+                    Tên hồ sơ mới
+                    <input value={caseName} onChange={(e) => setCaseName(e.target.value)} required maxLength={160} />
+                  </label>
+                  <button className="btn btn-outline" disabled={busy}>Tạo hồ sơ trống</button>
+                </form>
+              </div>
             </div>
           </div>
         </div>
