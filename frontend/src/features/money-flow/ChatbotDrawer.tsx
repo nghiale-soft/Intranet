@@ -200,7 +200,7 @@ export function ChatbotDrawer({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: nextHistory.slice(-20),
+          messages: nextHistory.slice(-8),
           focusContext,
         }),
       });

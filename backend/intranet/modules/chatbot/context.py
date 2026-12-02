@@ -3,11 +3,11 @@
 Không import Flask, ORM hay SDK AI (đúng nguyên tắc domain trong tài liệu kiến trúc).
 """
 
-MAX_MESSAGES = 20
+MAX_MESSAGES = 10
 MAX_CONTENT = 4000
-MAX_ALERTS = 20
-MAX_EVIDENCE = 30
-MAX_TRANSFERS = 30
+MAX_ALERTS = 10
+MAX_EVIDENCE = 12
+MAX_TRANSFERS = 12
 
 SYSTEM_PROMPT = """Bạn là Trợ lý AI Phân tích Dòng tiền & Nghiệp vụ QLTT của VietinBank.
 - Trả lời dựa trên dữ liệu hồ sơ thực tế trong thẻ <du_lieu_ho_so> và cơ sở quy định trong thẻ <kien_thuc_nghiep_vu>.
@@ -110,11 +110,11 @@ def build_context(
         top_v = voucher_summary.get("topVouchers") or []
         if top_v:
             lines += ["", "Top Ủy nhiệm chi giá trị lớn (kèm nội dung chuyển tiền):"]
-            for v in top_v[:15]:
+            for v in top_v[:8]:
                 lines.append(
                     f"- {text(v['voucher_no'], 30)} [{v['debit_bank_code']}]: "
-                    f"{text(v['debit_name'], 45)} → {text(v['credit_name'], 45)}, "
-                    f"{vnd(v['amount'])} {v['currency']} · Nội dung: {text(v['remarks'], 80)}"
+                    f"{text(v['debit_name'], 40)} → {text(v['credit_name'], 40)}, "
+                    f"{vnd(v['amount'])} {v['currency']} · {text(v['remarks'], 55)}"
                 )
 
     lines += ["", f"Các khoản chuyển lớn nhất (tối đa {MAX_TRANSFERS}):"]
