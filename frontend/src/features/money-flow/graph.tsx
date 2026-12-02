@@ -35,17 +35,19 @@ function buildLayout(
   mode: LayoutMode,
   alertCodeSet: Set<string>,
   evidenceNodeIds: Set<string>,
+  nodeCount: number,
 ): LayoutOptions {
+  const isSmallSubgraph = nodeCount <= 10;
   if (mode === "concentric") {
     return {
       name: "concentric",
       animate: false,
       fit: true,
-      padding: 36,
+      padding: isSmallSubgraph ? 56 : 36,
       avoidOverlap: true,
-      equidistant: false,
-      minNodeSpacing: 68,
-      spacingFactor: 0.92,
+      equidistant: isSmallSubgraph,
+      minNodeSpacing: isSmallSubgraph ? 128 : 68,
+      spacingFactor: isSmallSubgraph ? 1.35 : 0.92,
       startAngle: (3 / 2) * Math.PI,
       concentric: (node) => {
         const code = node.data("accountCode") as string | undefined;
@@ -62,9 +64,9 @@ function buildLayout(
       directed: true,
       animate: false,
       fit: true,
-      padding: 36,
+      padding: isSmallSubgraph ? 56 : 36,
       avoidOverlap: true,
-      spacingFactor: 1.05,
+      spacingFactor: isSmallSubgraph ? 1.35 : 1.05,
       maximal: false,
       // Compact Left -> Right tiers so edges are short and labels never collide
       transform: (_node, pos) => ({ x: pos.y * 1.35, y: pos.x * 0.92 }),
@@ -74,10 +76,10 @@ function buildLayout(
     name: "cose",
     animate: false,
     fit: true,
-    padding: 36,
-    nodeRepulsion: () => 450_000,
-    nodeOverlap: 48,
-    idealEdgeLength: () => 145,
+    padding: isSmallSubgraph ? 56 : 36,
+    nodeRepulsion: () => (isSmallSubgraph ? 900_000 : 450_000),
+    nodeOverlap: isSmallSubgraph ? 80 : 48,
+    idealEdgeLength: () => (isSmallSubgraph ? 210 : 145),
     edgeElasticity: () => 110,
     componentSpacing: 90,
     gravity: 0.24,
@@ -92,6 +94,7 @@ export function MoneyGraph({
   alertAccountCodes,
   onSelectEdgeGroup,
   onSelectNode,
+  onDrillNode,
 }: {
   graph: GraphData;
   focus: string;
@@ -99,6 +102,7 @@ export function MoneyGraph({
   alertAccountCodes: string[];
   onSelectEdgeGroup: (group: AggregatedEdge) => void;
   onSelectNode: (node: GraphNode) => void;
+  onDrillNode?: (node: GraphNode) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -109,8 +113,10 @@ export function MoneyGraph({
 
   const onEdgeRef = useRef(onSelectEdgeGroup);
   const onNodeRef = useRef(onSelectNode);
+  const onDrillRef = useRef(onDrillNode);
   useEffect(() => { onEdgeRef.current = onSelectEdgeGroup; }, [onSelectEdgeGroup]);
   useEffect(() => { onNodeRef.current = onSelectNode; }, [onSelectNode]);
+  useEffect(() => { onDrillRef.current = onDrillNode; }, [onDrillNode]);
 
   useEffect(() => {
     if (!host.current) return;
@@ -284,7 +290,7 @@ export function MoneyGraph({
         { selector: ".dimmed", style: { opacity: 0.14 } },
         { selector: "node.hovered, node.highlighted", style: { "border-width": 4.5, "border-color": "#0253c6", "z-index": 120 } },
       ],
-      layout: buildLayout(layoutMode, alertCodeSet, evidenceNodeIds),
+      layout: buildLayout(layoutMode, alertCodeSet, evidenceNodeIds, cyNodes.length),
       minZoom: 0.25,
       maxZoom: 3.5,
       userZoomingEnabled: true,
@@ -298,7 +304,7 @@ export function MoneyGraph({
       node.addClass("hovered");
       if (host.current) host.current.style.cursor = "pointer";
       const d = node.data() as GraphNode;
-      setHoverInfo(`Tài khoản: ${d.label}${d.bankCode ? ` (${d.bankCode})` : ""} — Click để phóng to & xem chứng từ`);
+      setHoverInfo(`Tài khoản: ${d.label}${d.bankCode ? ` (${d.bankCode})` : ""} — Click xem chi tiết · Double-click tách cụm nhỏ`);
     });
 
     cy.on("mouseout", "node", (event) => {
@@ -335,6 +341,11 @@ export function MoneyGraph({
       cy.stop();
       cy.animate({ center: { eles: node }, zoom: targetZoom }, { duration: 240 });
       onNodeRef.current(node.data() as GraphNode);
+    });
+
+    cy.on("dbltap", "node", (event) => {
+      const node = event.target;
+      onDrillRef.current?.(node.data() as GraphNode);
     });
 
     cy.on("tap", "edge", (event) => {

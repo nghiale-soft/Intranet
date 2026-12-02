@@ -58,6 +58,7 @@ export function MoneyFlow() {
   const [detail, setDetail] = useState<Transfer | null>(null);
   const [focus, setFocus] = useState("");
   const [appliedFocus, setAppliedFocus] = useState("");
+  const [graphScopeLabel, setGraphScopeLabel] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [depth, setDepth] = useState("3");
@@ -129,6 +130,7 @@ export function MoneyFlow() {
     setDetail(null);
     setFocus("");
     setAppliedFocus("");
+    setGraphScopeLabel("");
     setFrom("");
     setTo("");
   }
@@ -200,6 +202,14 @@ export function MoneyFlow() {
       if (end) params.set("to", end);
       setGraph(await request<GraphData>(`/cases/${caseId}/graph?${params}`));
       setAppliedFocus(focus);
+      const focusNode = accounts.find(({ data }) => data.id === focus)?.data;
+      setGraphScopeLabel(
+        focus || from || to
+          ? focusNode
+            ? `Cụm của ${focusNode.label} (${depth} chặng)`
+            : `Kết quả lọc (${from || "..."} → ${to || "..."})`
+          : "",
+      );
       setSelectedNode(null);
       setSelectedEdgeGroup(null);
       setDetail(null);
@@ -213,6 +223,7 @@ export function MoneyFlow() {
       setGraph(data);
       setAppliedFocus("");
       setFocus("");
+      setGraphScopeLabel(`5 GD cảnh báo · ${notice.accountLabel ?? notice.accountCode}`);
       setFrom("");
       setTo("");
       setSelectedNode(null);
@@ -230,7 +241,24 @@ export function MoneyFlow() {
       setGraph(data);
       setAppliedFocus("");
       setFocus("");
+      setGraphScopeLabel("");
       setSelectedNode(null);
+      setSelectedEdgeGroup(null);
+      setDetail(null);
+    });
+  }
+
+  function drillIntoNode(node: GraphNode) {
+    if (!caseId) return;
+    void run(async () => {
+      const params = new URLSearchParams({ focus: node.id, depth: "1" });
+      const data = await request<GraphData>(`/cases/${caseId}/graph?${params}`);
+      setGraph(data);
+      setFocus(node.id);
+      setAppliedFocus(node.id);
+      setDepth("1");
+      setGraphScopeLabel(`Cụm trực tiếp của ${node.label} (1 chặng)`);
+      setSelectedNode(node);
       setSelectedEdgeGroup(null);
       setDetail(null);
     });
@@ -642,11 +670,21 @@ export function MoneyFlow() {
           <div className="graph-section-head">
             <h2 id="graph-heading">Biểu đồ mạng lưới dòng tiền</h2>
             <div className="graph-mode-btns">
-              <button type="button" className="btn-secondary" disabled={busy} onClick={showFullNetwork}>
+              <button
+                type="button"
+                className={!graphScopeLabel ? "" : "btn-secondary"}
+                disabled={busy}
+                onClick={showFullNetwork}
+              >
                 Toàn bộ mạng lưới
               </button>
               {alerts[0] && (
-                <button type="button" className="btn-secondary" disabled={busy} onClick={() => openAlert(alerts[0])}>
+                <button
+                  type="button"
+                  className={graphScopeLabel.startsWith("5 GD cảnh báo") ? "" : "btn-secondary"}
+                  disabled={busy}
+                  onClick={() => openAlert(alerts[0])}
+                >
                   Chỉ xem 5 GD cảnh báo
                 </button>
               )}
@@ -693,6 +731,18 @@ export function MoneyFlow() {
             <button disabled={busy}>Lọc</button>
           </form>
 
+          {graphScopeLabel && (
+            <div className="subgraph-bar">
+              <span>
+                Đang xem biểu đồ con: <strong>{graphScopeLabel}</strong> ({graph.elements.nodes.length} tài khoản ·{" "}
+                {graph.elements.edges.length} GD)
+              </span>
+              <button type="button" disabled={busy} onClick={showFullNetwork}>
+                ← Quay lại toàn bộ mạng lưới
+              </button>
+            </div>
+          )}
+
           {graph.meta.truncated && <p className="error">Kết quả đã đạt giới hạn. Hãy thu hẹp phạm vi.</p>}
 
           <div className={`workspace ${selectedNode || selectedEdgeGroup ? "has-inspector" : ""}`}>
@@ -713,6 +763,7 @@ export function MoneyFlow() {
                     setSelectedNode(null);
                     setDetail(null);
                   }}
+                  onDrillNode={drillIntoNode}
                 />
               ) : (
                 <p>Chưa có giao dịch theo phạm vi đang xem.</p>
@@ -749,6 +800,20 @@ export function MoneyFlow() {
                       <small>Tổng tiền ra ({nodeStats.outCount} GD)</small>
                       <strong>{amountLabel(nodeStats.outAmt.toString(), "VND")}</strong>
                     </div>
+                  </div>
+                  <div className="inspector-drill-row">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => drillIntoNode(selectedNode)}
+                    >
+                      Tách biểu đồ riêng TK này (1 chặng)
+                    </button>
+                    {graphScopeLabel && (
+                      <button type="button" className="btn-secondary" disabled={busy} onClick={showFullNetwork}>
+                        ← Toàn mạng
+                      </button>
+                    )}
                   </div>
                   <h3>Chứng từ PDF liên quan ({nodeStats.relatedVouchers.length})</h3>
                   <ul className="inspector-list">
