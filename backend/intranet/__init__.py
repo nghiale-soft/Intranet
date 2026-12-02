@@ -13,8 +13,6 @@ def create_app():
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
     engine = create_engine(database_url(), pool_pre_ping=True)
-    app.register_blueprint(create_blueprint(PostgresRepository(engine)))
-    engine = create_engine(database_url(), pool_pre_ping=True)
     repo = PostgresRepository(engine)
     app.register_blueprint(create_blueprint(repo))
     ai = ai_settings()

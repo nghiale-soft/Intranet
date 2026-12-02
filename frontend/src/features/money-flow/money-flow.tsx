@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EdmsShell, type MoneyFlowView } from "../../components/EdmsShell";
+import { ChatbotDrawer } from "./ChatbotDrawer";
 import {
   amountLabel,
   apiUrl,
@@ -346,6 +347,28 @@ export function MoneyFlow() {
       : [];
     return { inAmt, outAmt, inCount, outCount, relatedVouchers };
   }, [selectedNode, graph.elements.edges, vouchers]);
+
+  const chatFocusContext = useMemo<Record<string, string> | null>(() => {
+    if (selectedNode) {
+      const ctx: Record<string, string> = {
+        "Tài khoản": selectedNode.label,
+        "Số tài khoản": selectedNode.accountCode ?? "Chưa xác định",
+        "Ngân hàng": selectedNode.bankCode ?? "Chưa xác định",
+      };
+      return ctx;
+    }
+    if (selectedEdgeGroup) {
+      const fromName = nodeById.get(selectedEdgeGroup.source)?.label ?? selectedEdgeGroup.source;
+      const toName = nodeById.get(selectedEdgeGroup.target)?.label ?? selectedEdgeGroup.target;
+      const ctx: Record<string, string> = {
+        "Đối tượng": `${fromName} → ${toName}`,
+        "Số giao dịch": `${selectedEdgeGroup.count} GD`,
+        "Tổng tiền": amountLabel(selectedEdgeGroup.totalMinor.toString(), selectedEdgeGroup.currency),
+      };
+      return ctx;
+    }
+    return null;
+  }, [selectedNode, selectedEdgeGroup, nodeById]);
 
   return (
     <EdmsShell
@@ -904,6 +927,7 @@ export function MoneyFlow() {
           </div>
         </div>
       )}
+      <ChatbotDrawer caseId={caseId} focusContext={chatFocusContext} />
       </main>
     </EdmsShell>
   );

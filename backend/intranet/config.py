@@ -43,6 +43,12 @@ def database_url():
         missing.append("POSTGRES_PASSWORD")
     if missing:
         raise RuntimeError("Thiếu cấu hình PostgreSQL: " + ", ".join(missing))
+    query = {
+        "connect_timeout": "15",
+        "sslmode": environ.get("POSTGRES_SSLMODE", "disable"),
+    }
+    if environ.get("POSTGRES_SSLNEGOTIATION"):
+        query["sslnegotiation"] = environ["POSTGRES_SSLNEGOTIATION"]
     return URL.create(
         "postgresql+psycopg",
         username=environ["POSTGRES_USER"],
@@ -50,5 +56,5 @@ def database_url():
         host=environ["POSTGRES_HOST"],
         port=int(environ["POSTGRES_PORT"]),
         database=environ["POSTGRES_DB"],
-        query={"connect_timeout": "15", "sslmode": "disable"},
+        query=query,
     )

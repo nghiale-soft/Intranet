@@ -6,10 +6,14 @@ x-backend-env: &backend-env
   POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
   POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  AI_BASE_URL: ${AI_BASE_URL:-}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-}
+  AI_TIMEOUT: ${AI_TIMEOUT:-60}
 
 services:
   postgres:
-    image: postgres:17.12-bookworm
+    image: pgvector/pgvector:pg17
     container_name: intranet-qltt-postgres
     restart: unless-stopped
     environment:
@@ -50,6 +54,9 @@ services:
       - ./mock:/app/mock:ro
     ports:
       - "${BACKEND_BIND_ADDRESS:-100.68.92.4}:${BACKEND_PORT:-5500}:5500"
+    networks:
+      - default
+      - common-service-net
     depends_on:
       migrate:
         condition: service_completed_successfully

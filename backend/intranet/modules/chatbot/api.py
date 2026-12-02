@@ -4,6 +4,7 @@ import logging
 from flask import Blueprint, Response, jsonify, request
 
 from .context import build_messages, validate_history
+from .knowledge import list_knowledge, search_knowledge
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,13 @@ def create_blueprint(repo, ai):
     def not_found(error):
         return jsonify(error=str(error)), 404
 
+    @bp.get("/knowledge")
+    def knowledge():
+        engine = getattr(repo, "engine", None)
+        if engine is None:
+            return jsonify([])
+        return jsonify(list_knowledge(engine))
+
     @bp.post("/cases/<case_id>/chat")
     def chat(case_id):
         if ai is None:
@@ -32,10 +40,29 @@ def create_blueprint(repo, ai):
         history = validate_history(
             payload.get("messages") if isinstance(payload, dict) else None
         )
+        focus_context = payload.get("focusContext") if isinstance(payload, dict) else None
+
         # Đọc dữ liệu hồ sơ trước khi mở stream: hồ sơ không tồn tại thì trả 404 bình thường.
         alerts = repo.alerts(case_id)
         graph = repo.graph(case_id, None, None, None, 3, 1000)
-        messages = build_messages(history, alerts, graph)
+
+        voucher_summary = None
+        if hasattr(repo, "voucher_chat_summary"):
+            voucher_summary = repo.voucher_chat_summary(case_id)
+
+        knowledge_hits = None
+        engine = getattr(repo, "engine", None)
+        if engine is not None:
+            knowledge_hits = search_knowledge(engine, history[-1]["content"], limit=3)
+
+        messages = build_messages(
+            history,
+            alerts,
+            graph,
+            voucher_summary=voucher_summary,
+            knowledge_hits=knowledge_hits,
+            focus_context=focus_context,
+        )
 
         def events():
             try:
