@@ -278,16 +278,24 @@ export function MoneyFlow() {
     });
   }
 
-  function selectNetwork(net: NetworkCluster | null, bankOverride?: string, minAmtOverride?: string) {
+  function selectNetwork(
+    net: NetworkCluster | null,
+    bankOverride?: string,
+    minAmtOverride?: string,
+    fromOverride?: string,
+    toOverride?: string,
+  ) {
     if (!caseId) return;
     void run(async () => {
       const bank = bankOverride ?? graphBankFilter;
       const minAmt = minAmtOverride ?? graphMinAmount;
+      const fDate = fromOverride !== undefined ? fromOverride : from;
+      const tDate = toOverride !== undefined ? toOverride : to;
       const params = new URLSearchParams({ depth });
       if (net) params.set("networkAccounts", net.accountIds.join(","));
       if (bank && bank !== "ALL") params.set("bankCode", bank);
       if (minAmt) params.set("minAmount", minAmt);
-      const start = dateBoundary(from), end = dateBoundary(to, true);
+      const start = dateBoundary(fDate), end = dateBoundary(tDate, true);
       if (start) params.set("from", start);
       if (end) params.set("to", end);
       setGraph(await request<GraphData>(`/cases/${caseId}/graph?${params}`));
@@ -1331,16 +1339,30 @@ export function MoneyFlow() {
               Tài khoản
               <select value={focus} onChange={(e) => setFocus(e.target.value)}>
                 <option value="">Tất cả tài khoản</option>
-                {accounts.map(({ data }) => (
-                  <option key={data.id} value={data.id}>
-                    {data.label} · {data.accountCode} {data.bankCode ? `(${data.bankCode})` : ""}
-                  </option>
-                ))}
+                {(() => {
+                  const activeNet = networks.find((n) => n.id === activeNetworkId) ?? null;
+                  const netSet = activeNet ? new Set(activeNet.accountIds) : null;
+                  return accounts
+                    .filter(({ data }) => !netSet || netSet.has(data.id))
+                    .map(({ data }) => (
+                      <option key={data.id} value={data.id}>
+                        {data.label} · {data.accountCode} {data.bankCode ? `(${data.bankCode})` : ""}
+                      </option>
+                    ));
+                })()}
               </select>
             </label>
             <label>
               Ngân hàng
-              <select value={graphBankFilter} onChange={(e) => setGraphBankFilter(e.target.value)}>
+              <select
+                value={graphBankFilter}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setGraphBankFilter(val);
+                  const activeNet = networks.find((n) => n.id === activeNetworkId) ?? null;
+                  selectNetwork(activeNet, val, undefined);
+                }}
+              >
                 {BANK_FILTERS.map((b) => (
                   <option key={b.code} value={b.code}>{b.label}</option>
                 ))}
@@ -1348,7 +1370,15 @@ export function MoneyFlow() {
             </label>
             <label>
               Ngưỡng tiền
-              <select value={graphMinAmount} onChange={(e) => setGraphMinAmount(e.target.value)}>
+              <select
+                value={graphMinAmount}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setGraphMinAmount(val);
+                  const activeNet = networks.find((n) => n.id === activeNetworkId) ?? null;
+                  selectNetwork(activeNet, undefined, val);
+                }}
+              >
                 <option value="">Tất cả giá trị</option>
                 <option value="400000000">&gt;= 400 triệu (Điều 25)</option>
                 <option value="1000000000">&gt;= 1 tỷ</option>
@@ -1554,7 +1584,7 @@ export function MoneyFlow() {
             setFrom(nextFrom);
             setTo(nextTo);
             if (nextNets[0]) {
-              selectNetwork(nextNets[0]);
+              selectNetwork(nextNets[0], undefined, undefined, nextFrom, nextTo);
             }
           }}
           onProceedToReEvaluate={() => setReEvalOpen(true)}
