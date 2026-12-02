@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { EdmsShell, type MoneyFlowView } from "../../components/EdmsShell";
 import { ChatbotDrawer } from "./ChatbotDrawer";
+import { ReEvaluateModal } from "./ReEvaluateModal";
 import {
   amountLabel,
   apiUrl,
   request,
   type Alert,
+  type AlertCluster,
   type GraphData,
   type GraphEdge,
   type GraphNode,
@@ -47,6 +49,8 @@ export function MoneyFlow() {
   const [graph, setGraph] = useState(emptyGraph);
   const [accounts, setAccounts] = useState<GraphData["elements"]["nodes"]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [clusters, setClusters] = useState<AlertCluster[]>([]);
+  const [reEvalOpen, setReEvalOpen] = useState(false);
   const [vouchers, setVouchers] = useState<PaymentVoucher[]>([]);
   const [selectedVoucher, setSelectedVoucher] = useState<PaymentVoucher | null>(null);
   const [pdfModal, setPdfModal] = useState<{ title: string; previewUrl: string; url: string; downloadUrl: string } | null>(null);
@@ -124,14 +128,16 @@ export function MoneyFlow() {
   }
 
   async function loadAll(id: string) {
-    const [data, notices, voucherList] = await Promise.all([
+    const [data, notices, clusterList, voucherList] = await Promise.all([
       request<GraphData>(`/cases/${id}/graph`),
       request<Alert[]>(`/cases/${id}/alerts`),
+      request<AlertCluster[]>(`/cases/${id}/alert-clusters`),
       request<PaymentVoucher[]>(`/cases/${id}/vouchers`),
     ]);
     setGraph(data);
     setAccounts(data.elements.nodes.filter(({ data: d }) => d.accountCode));
     setAlerts(notices);
+    setClusters(clusterList);
     setVouchers(voucherList);
     setSelectedVoucher(voucherList[0] ?? null);
     setSelectedNode(null);
@@ -267,6 +273,22 @@ export function MoneyFlow() {
       setSelectedEdgeGroup(null);
       setDetail(null);
       setActive(notice);
+      setTab("graph");
+    });
+  }
+
+  function openClusterOnGraph(cluster: AlertCluster) {
+    void run(async () => {
+      const params = new URLSearchParams({ focus: cluster.hubAccountId, depth: "1" });
+      const data = await request<GraphData>(`/cases/${caseId}/graph?${params}`);
+      setGraph(data);
+      setFocus(cluster.hubAccountId);
+      setAppliedFocus(cluster.hubAccountId);
+      setDepth("1");
+      setGraphScopeLabel(`Cụm đường dây liên đới · ${cluster.hubName} (${cluster.memberCount} TK móc nối)`);
+      setSelectedNode(null);
+      setSelectedEdgeGroup(null);
+      setDetail(null);
       setTab("graph");
     });
   }
@@ -694,10 +716,36 @@ export function MoneyFlow() {
             <div>
               <h2 style={{ margin: 0 }}>Trung tâm Cảnh báo Đáng ngờ ({alerts.length})</h2>
               <p className="muted-text" style={{ margin: "2px 0 0" }}>
-                Hệ thống tự động chấm điểm theo 6 tiêu chí Luật PCRT 2022 &amp; Thông tư 09/2023/TT-NHNN. Click từng cảnh báo để kiểm tra chi tiết checklist.
+                Chấm điểm theo 7 tiêu chí Luật PCRT 2022 (gồm liên đới móc nối). Click từng cảnh báo hoặc bấm Đánh giá lại để quét từng tài khoản.
               </p>
             </div>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setReEvalOpen(true)}>
+              Đánh giá lại
+            </button>
           </div>
+
+          {clusters.length > 0 && (
+            <div className="clusters-wrap">
+              {clusters.map((c, idx) => (
+                <div key={c.id} className="cluster-banner">
+                  <div>
+                    <div className="alert-item-head" style={{ justifyContent: "flex-start" }}>
+                      <strong>Cụm Đường dây Liên đới #{idx + 1} · Đầu mối {c.hubName}</strong>
+                      <span className="badge-danger">{c.memberCount} TK móc nối · {c.transferCount} GD</span>
+                    </div>
+                    <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#7c2d12" }}>
+                      Tổng lưu chuyển nội cụm: <strong>{amountLabel(c.totalVolumeVnd, "VND")}</strong> · Thành viên:{" "}
+                      {c.memberNames.slice(0, 6).join(", ")}
+                      {c.memberNames.length > 6 ? ` (+${c.memberNames.length - 6} TK khác)` : ""}
+                    </p>
+                  </div>
+                  <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => openClusterOnGraph(c)}>
+                    Kiểm tra cả cụm trên biểu đồ →
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {alerts.length === 0 ? (
             <p>Chưa có cảnh báo.</p>
           ) : (
@@ -1088,6 +1136,20 @@ export function MoneyFlow() {
           </div>
         </div>
       )}
+      {reEvalOpen && caseId && (
+        <ReEvaluateModal
+          caseId={caseId}
+          accounts={accounts}
+          alertAccountCodes={alertAccountCodes}
+          onClose={() => setReEvalOpen(false)}
+          onCompleted={(nextAlerts, nextClusters) => {
+            setAlerts(nextAlerts);
+            setClusters(nextClusters);
+            setActive(nextAlerts[0] ?? null);
+          }}
+        />
+      )}
+
       <ChatbotDrawer caseId={caseId} focusContext={chatFocusContext} />
       </main>
     </EdmsShell>

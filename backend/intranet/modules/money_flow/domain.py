@@ -140,10 +140,19 @@ def _fmt_vnd_short(amount):
     return f"{amount:,} VND".replace(",", ".")
 
 
-def build_account_checklist(account_id, incoming, outgoing, rapid_match=False, unresolved_ids=None, bank_by_account=None):
-    """Đánh giá 6 tiêu chí nghi ngờ gian lận / rửa tiền chuẩn Luật PCRT 2022 & TT 09/2023/TT-NHNN."""
+def build_account_checklist(
+    account_id,
+    incoming,
+    outgoing,
+    rapid_match=False,
+    unresolved_ids=None,
+    bank_by_account=None,
+    linked_suspects=None,
+):
+    """Đánh giá 7 tiêu chí nghi ngờ gian lận / rửa tiền chuẩn Luật PCRT 2022 & TT 09/2023/TT-NHNN."""
     unresolved_ids = unresolved_ids or set()
     bank_by_account = bank_by_account or {}
+    linked_suspects = linked_suspects or []
     txs = [*incoming, *outgoing]
     total_in = sum(r["amount"] for r in incoming)
     total_out = sum(r["amount"] for r in outgoing)
@@ -223,6 +232,14 @@ def build_account_checklist(account_id, incoming, outgoing, rapid_match=False, u
         else f"Tỷ lệ tiền ra / tiền vào hiện ở mức {ratio * 100:.1f}%."
     )
 
+    c7_pass = len(linked_suspects) > 0
+    linked_preview = ", ".join(linked_suspects[:4]) + (f" (+{len(linked_suspects) - 4})" if len(linked_suspects) > 4 else "")
+    c7_detail = (
+        f"Có giao dịch móc nối trực tiếp với {len(linked_suspects)} tài khoản đáng ngờ khác: {linked_preview}."
+        if c7_pass
+        else "Chưa phát hiện giao dịch móc nối trực tiếp với tài khoản cảnh báo khác."
+    )
+
     return [
         {
             "code": "RAPID_DISPERSAL",
@@ -272,4 +289,62 @@ def build_account_checklist(account_id, incoming, outgoing, rapid_match=False, u
             "passed": c6_pass,
             "detail": c6_detail,
         },
+        {
+            "code": "LINKED_SUSPECT_NETWORK",
+            "title": "Liên đới / móc nối với tài khoản đáng ngờ khác",
+            "legalRef": "Điều 27 Luật PCRT 2022 · Phân tích liên đới",
+            "weight": 20,
+            "passed": c7_pass,
+            "detail": c7_detail,
+        },
     ]
+
+
+def build_suspect_clusters(alert_records, transfers, name_by_account):
+    """Gom các tài khoản đáng ngờ có giao dịch móc nối trực tiếp thành Cụm đường dây liên đới."""
+    suspect_ids = {a["account_id"] for a in alert_records}
+    if not suspect_ids:
+        return []
+    adj = defaultdict(set)
+    cluster_txs = []
+    for tr in transfers:
+        s, r = tr.get("sender"), tr.get("receiver")
+        if s in suspect_ids and r in suspect_ids and s != r:
+            adj[s].add(r)
+            adj[r].add(s)
+            cluster_txs.append(tr)
+
+    visited = set()
+    clusters = []
+    score_by_id = {a["account_id"]: a.get("risk_score", 0) for a in alert_records}
+    for root in sorted(suspect_ids):
+        if root in visited:
+            continue
+        comp = []
+        queue = [root]
+        visited.add(root)
+        while queue:
+            cur = queue.pop(0)
+            comp.append(cur)
+            for nxt in sorted(adj.get(cur, ())):
+                if nxt not in visited:
+                    visited.add(nxt)
+                    queue.append(nxt)
+        if len(comp) < 2:
+            continue
+        comp_set = set(comp)
+        comp_edges = [tr for tr in cluster_txs if tr["sender"] in comp_set and tr["receiver"] in comp_set]
+        comp.sort(key=lambda aid: (-score_by_id.get(aid, 0), name_by_account.get(aid, aid)))
+        hub_id = comp[0]
+        clusters.append({
+            "id": stable_id("cluster", *sorted(comp)),
+            "hubAccountId": hub_id,
+            "hubName": name_by_account.get(hub_id, hub_id),
+            "memberIds": comp,
+            "memberNames": [name_by_account.get(aid, aid) for aid in comp],
+            "memberCount": len(comp),
+            "transferCount": len(comp_edges),
+            "totalVolumeVnd": str(sum(tr["amount"] for tr in comp_edges)),
+        })
+    clusters.sort(key=lambda c: (-c["memberCount"], -int(c["totalVolumeVnd"])))
+    return clusters

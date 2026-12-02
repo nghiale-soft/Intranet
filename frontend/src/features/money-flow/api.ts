@@ -50,6 +50,31 @@ export type Alert = {
   evidence: { id: string; reference: string | null }[];
 };
 
+export type AlertCluster = {
+  id: string;
+  hubAccountId: string;
+  hubName: string;
+  memberIds: string[];
+  memberNames: string[];
+  memberCount: number;
+  transferCount: number;
+  totalVolumeVnd: string;
+};
+
+export type AccountEvaluation = {
+  accountId: string;
+  accountCode: string;
+  accountLabel: string;
+  bankCode: string | null;
+  isAlert: boolean;
+  severity: "HIGH" | "MEDIUM" | "LOW";
+  riskScore: number;
+  maxScore: number;
+  matchedCount: number;
+  totalRules: number;
+  checklist: ChecklistItem[];
+};
+
 export type Transfer = Omit<GraphEdge, "source" | "target" | "sourceEntryCount"> & {
   sources: { filename: string; importId: string; sourceId: string; direction: string;
     description: string | null; timestamp: string }[];

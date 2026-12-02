@@ -5,7 +5,7 @@ from sqlalchemy import case, delete, func, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from . import tables as t
-from .domain import build_account_checklist, demo_alerts, reconcile, stable_id
+from .domain import build_account_checklist, build_suspect_clusters, demo_alerts, reconcile, stable_id
 
 
 class PostgresRepository:
@@ -331,11 +331,12 @@ class PostgresRepository:
         with self.engine.connect() as conn:
             self.require_case(conn, case_id)
             acc_rows = conn.execute(
-                select(t.accounts.c.id, t.accounts.c.account_code, t.accounts.c.bank_code)
+                select(t.accounts.c.id, t.accounts.c.account_code, t.accounts.c.bank_code, t.accounts.c.display_name)
                 .where(t.accounts.c.case_id == case_id)
             ).mappings().all()
             unresolved_ids = {r["id"] for r in acc_rows if not r["account_code"]}
             bank_by_account = {r["id"]: (r["bank_code"] or "UNRESOLVED") for r in acc_rows}
+            name_by_account = {r["id"]: (r["display_name"] or r["account_code"] or "Chưa xác định") for r in acc_rows}
 
             all_transfers = conn.execute(
                 select(
@@ -350,6 +351,10 @@ class PostgresRepository:
                 ).where(t.transfers.c.case_id == case_id)
             ).mappings().all()
 
+            suspect_ids = set(
+                conn.scalars(select(t.alerts.c.account_id).where(t.alerts.c.case_id == case_id)).all()
+            )
+
             query = select(t.alerts, t.accounts.c.account_code, t.accounts.c.display_name).join(t.accounts).where(t.alerts.c.case_id == case_id)
             if alert_id:
                 query = query.where(t.alerts.c.id == alert_id)
@@ -361,6 +366,10 @@ class PostgresRepository:
                 acc_id = row["account_id"]
                 inc = [dict(tr) for tr in all_transfers if tr["receiver"] == acc_id]
                 out = [dict(tr) for tr in all_transfers if tr["sender"] == acc_id]
+                peer_ids = {tr["sender"] for tr in inc if tr["sender"] in suspect_ids and tr["sender"] != acc_id} | {
+                    tr["receiver"] for tr in out if tr["receiver"] in suspect_ids and tr["receiver"] != acc_id
+                }
+                linked_names = sorted(name_by_account.get(pid, pid) for pid in peer_ids)
                 checklist = build_account_checklist(
                     acc_id,
                     inc,
@@ -368,6 +377,7 @@ class PostgresRepository:
                     rapid_match=(row["rule_id"] == "demo-rapid-dispersal-v1"),
                     unresolved_ids=unresolved_ids,
                     bank_by_account=bank_by_account,
+                    linked_suspects=linked_names,
                 )
                 matched = [c for c in checklist if c["passed"]]
                 risk_score = sum(c["weight"] for c in matched)
@@ -408,6 +418,111 @@ class PostgresRepository:
             if alert_id and not results:
                 raise LookupError("Không tìm thấy cảnh báo.")
             return results[0] if alert_id else results
+
+    def alert_clusters(self, case_id):
+        with self.engine.connect() as conn:
+            self.require_case(conn, case_id)
+            acc_rows = conn.execute(
+                select(t.accounts.c.id, t.accounts.c.account_code, t.accounts.c.display_name)
+                .where(t.accounts.c.case_id == case_id)
+            ).mappings().all()
+            name_by_account = {r["id"]: (r["display_name"] or r["account_code"] or "Chưa xác định") for r in acc_rows}
+            alert_rows = conn.execute(
+                select(t.alerts.c.account_id, t.alerts.c.incoming, t.alerts.c.outgoing)
+                .where(t.alerts.c.case_id == case_id)
+            ).mappings().all()
+            alert_records = [
+                {"account_id": r["account_id"], "risk_score": int(r["incoming"]) + int(r["outgoing"])}
+                for r in alert_rows
+            ]
+            transfers = [
+                dict(tr)
+                for tr in conn.execute(
+                    select(t.transfers.c.sender, t.transfers.c.receiver, t.transfers.c.amount)
+                    .where(t.transfers.c.case_id == case_id)
+                ).mappings().all()
+            ]
+            return build_suspect_clusters(alert_records, transfers, name_by_account)
+
+    def re_evaluate_alerts(self, case_id, account_ids=None):
+        with self.engine.begin() as conn:
+            self.require_case(conn, case_id)
+            self.rebuild_projection(conn, case_id)
+
+        with self.engine.connect() as conn:
+            acc_rows = conn.execute(
+                select(t.accounts.c.id, t.accounts.c.account_code, t.accounts.c.bank_code, t.accounts.c.display_name)
+                .where(t.accounts.c.case_id == case_id)
+                .order_by(t.accounts.c.display_name, t.accounts.c.account_code)
+            ).mappings().all()
+            unresolved_ids = {r["id"] for r in acc_rows if not r["account_code"]}
+            bank_by_account = {r["id"]: (r["bank_code"] or "UNRESOLVED") for r in acc_rows}
+            name_by_account = {r["id"]: (r["display_name"] or r["account_code"] or "Chưa xác định") for r in acc_rows}
+
+            alert_rows = conn.execute(
+                select(t.alerts.c.account_id, t.alerts.c.rule_id).where(t.alerts.c.case_id == case_id)
+            ).mappings().all()
+            alert_rule_by_acc = {r["account_id"]: r["rule_id"] for r in alert_rows}
+            suspect_ids = set(alert_rule_by_acc.keys())
+
+            all_transfers = [
+                dict(tr)
+                for tr in conn.execute(
+                    select(
+                        t.transfers.c.id,
+                        t.transfers.c.sender,
+                        t.transfers.c.receiver,
+                        t.transfers.c.amount,
+                        t.transfers.c.currency,
+                        t.transfers.c.occurred_at,
+                        t.transfers.c.reference,
+                        t.transfers.c.status,
+                    ).where(t.transfers.c.case_id == case_id)
+                ).mappings().all()
+            ]
+
+            target_set = set(account_ids) if account_ids else None
+            evaluations = []
+            for acc in acc_rows:
+                acc_id = acc["id"]
+                if not acc["account_code"]:
+                    continue
+                if target_set is not None and acc_id not in target_set:
+                    continue
+                inc = [tr for tr in all_transfers if tr["receiver"] == acc_id]
+                out = [tr for tr in all_transfers if tr["sender"] == acc_id]
+                peer_ids = {tr["sender"] for tr in inc if tr["sender"] in suspect_ids and tr["sender"] != acc_id} | {
+                    tr["receiver"] for tr in out if tr["receiver"] in suspect_ids and tr["receiver"] != acc_id
+                }
+                linked_names = sorted(name_by_account.get(pid, pid) for pid in peer_ids)
+                checklist = build_account_checklist(
+                    acc_id,
+                    inc,
+                    out,
+                    rapid_match=(alert_rule_by_acc.get(acc_id) == "demo-rapid-dispersal-v1"),
+                    unresolved_ids=unresolved_ids,
+                    bank_by_account=bank_by_account,
+                    linked_suspects=linked_names,
+                )
+                matched = [c for c in checklist if c["passed"]]
+                risk_score = sum(c["weight"] for c in matched)
+                max_score = sum(c["weight"] for c in checklist)
+                is_alert = acc_id in suspect_ids
+                severity = "HIGH" if is_alert and (len(matched) >= 4 or risk_score >= 70) else ("MEDIUM" if is_alert else "LOW")
+                evaluations.append({
+                    "accountId": acc_id,
+                    "accountCode": acc["account_code"],
+                    "accountLabel": acc["display_name"] or acc["account_code"],
+                    "bankCode": acc["bank_code"],
+                    "isAlert": is_alert,
+                    "severity": severity,
+                    "riskScore": risk_score,
+                    "maxScore": max_score,
+                    "matchedCount": len(matched),
+                    "totalRules": len(checklist),
+                    "checklist": checklist,
+                })
+            return evaluations
 
     def voucher_chat_summary(self, case_id):
         with self.engine.connect() as conn:

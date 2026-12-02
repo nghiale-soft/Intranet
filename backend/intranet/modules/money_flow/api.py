@@ -235,4 +235,21 @@ def create_blueprint(repo):
     def alert(case_id, alert_id):
         return jsonify(repo.alerts(case_id, alert_id))
 
+    @bp.get("/cases/<case_id>/alert-clusters")
+    def alert_clusters(case_id):
+        return jsonify(repo.alert_clusters(case_id))
+
+    @bp.post("/cases/<case_id>/alerts/re-evaluate")
+    def re_evaluate(case_id):
+        payload = request.get_json(silent=True) or {}
+        account_ids = payload.get("accountIds") if isinstance(payload, dict) else None
+        if account_ids is not None and not isinstance(account_ids, list):
+            raise ValueError("accountIds phải là danh sách mã tài khoản.")
+        results = repo.re_evaluate_alerts(case_id, account_ids)
+        return jsonify({
+            "evaluated": results,
+            "alerts": repo.alerts(case_id),
+            "clusters": repo.alert_clusters(case_id),
+        })
+
     return bp
