@@ -364,6 +364,7 @@ export function MoneyGraph({
           hood.addClass("highlighted");
         });
         onNodeRef.current(nodeData);
+        wrapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         setTimeout(() => {
           cy.resize();
           cy.stop();
@@ -380,6 +381,7 @@ export function MoneyGraph({
         cy.elements().not(pair).addClass("dimmed");
         pair.addClass("highlighted");
       });
+      wrapRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       cy.stop();
       cy.animate({ fit: { eles: pair, padding: 90 } }, { duration: 240 });
       onEdgeRef.current(edge.data() as AggregatedEdge);
