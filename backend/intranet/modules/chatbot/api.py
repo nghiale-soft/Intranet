@@ -56,7 +56,7 @@ def create_blueprint(repo, ai):
         knowledge_hits = None
         engine = getattr(repo, "engine", None)
         if engine is not None:
-            knowledge_hits = search_knowledge(engine, history[-1]["content"], limit=2)
+            knowledge_hits = search_knowledge(engine, history[-1]["content"], limit=1)
 
         messages = build_messages(
             history,

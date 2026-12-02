@@ -19,30 +19,29 @@ FORBIDDEN_SQL_RE = re.compile(
 )
 COMMENT_RE = re.compile(r"(--|/\*|\*/)")
 
-DB_SCHEMA_SUMMARY = """
-Các bảng PostgreSQL (lọc theo case_id = :case_id với các bảng hồ sơ):
-- accounts(id, case_id, bank_code, account_code, display_name)
-- transfers(id, case_id, sender, receiver, amount, currency, occurred_at, reference, status)
-  [sender/receiver là FK tới accounts.id; amount là VND integer]
-- payment_vouchers(id, case_id, doc_type, voucher_no, issue_date, debit_bank_code, debit_bank_name, debit_account, debit_name, credit_bank_code, credit_bank_name, credit_account, credit_name, amount, currency, remarks)
-- alerts(id, case_id, account_id, rule_id, window_start, window_end, incoming, outgoing, counterparty_count, status)
-- bank_mappings(source_bank_code, bank_code, template_code, branch_name, account_prefix)
-""".strip()
+DB_SCHEMA_SUMMARY = (
+    "Tables (filter case_id=:case_id): "
+    "accounts(id,case_id,bank_code,account_code,display_name); "
+    "transfers(id,case_id,sender,receiver,amount,currency,occurred_at,reference,status); "
+    "payment_vouchers(id,case_id,voucher_no,issue_date,debit_bank_code,debit_account,debit_name,credit_bank_code,credit_account,credit_name,amount,remarks); "
+    "alerts(id,case_id,account_id,rule_id,incoming,outgoing,counterparty_count,status); "
+    "bank_mappings(source_bank_code,bank_code,branch_name,account_prefix)."
+)
 
 TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
             "name": "list_vouchers",
-            "description": "Tìm kiếm chứng từ Ủy nhiệm chi (payment_vouchers) trong hồ sơ theo từ khóa (mã CT, tên, số TK, nội dung), ngân hàng Big 4 hoặc khoảng số tiền VND.",
+            "description": "Search payment_vouchers by keyword, Big4 bank_code (VTB/VCB/BIDV/AGRIBANK), or min_amount/max_amount VND.",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "keyword": {"type": "string", "description": "Từ khóa tên công ty/cá nhân, số TK, mã chứng từ hoặc nội dung chuyển khoản"},
-                    "bank_code": {"type": "string", "description": "Mã ngân hàng: VTB, VCB, BIDV, AGRIBANK"},
-                    "min_amount": {"type": "integer", "description": "Số tiền tối thiểu (VND)"},
-                    "max_amount": {"type": "integer", "description": "Số tiền tối đa (VND)"},
-                    "limit": {"type": "integer", "description": "Số dòng tối đa (mặc định 20, tối đa 50)"},
+                    "keyword": {"type": "string"},
+                    "bank_code": {"type": "string"},
+                    "min_amount": {"type": "integer"},
+                    "max_amount": {"type": "integer"},
+                    "limit": {"type": "integer"},
                 },
             },
         },
@@ -51,12 +50,10 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "account_stats",
-            "description": "Tra cứu tổng hợp dòng tiền vào/ra và danh sách đối tác chuyển tiền của một tài khoản theo tên hoặc số tài khoản.",
+            "description": "Get exact incoming/outgoing transfer count & VND sum for an account name or code.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "account_query": {"type": "string", "description": "Tên chủ tài khoản hoặc số tài khoản cần kiểm tra"},
-                },
+                "properties": {"account_query": {"type": "string"}},
                 "required": ["account_query"],
             },
         },
@@ -65,12 +62,10 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "alert_checklist",
-            "description": "Lấy kết quả chấm điểm chi tiết 7 tiêu chí AML/gian lận (Positive/Negative, điểm rủi ro, điều luật) của các tài khoản cảnh báo.",
+            "description": "Get 7-criteria AML checklist (Positive/Negative, riskScore) for alert accounts.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "account_query": {"type": "string", "description": "Tên hoặc số TK cần lọc (bỏ trống để lấy tất cả cảnh báo)"},
-                },
+                "properties": {"account_query": {"type": "string"}},
             },
         },
     },
@@ -78,12 +73,10 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "law_search",
-            "description": "Tìm kiếm điều luật, Thông tư NHNN, quy trình đối chiếu Big 4 hoặc mẫu STR trong kho tri thức pgvector.",
+            "description": "Search AML laws/circulars/STR templates in pgvector knowledge_chunks.",
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "query": {"type": "string", "description": "Nội dung pháp lý hoặc từ khóa cần tra cứu"},
-                },
+                "properties": {"query": {"type": "string"}},
                 "required": ["query"],
             },
         },
@@ -92,18 +85,10 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "run_sql",
-            "description": (
-                "Chạy câu lệnh SQL SELECT chỉ đọc trên PostgreSQL để trả lời các câu hỏi tổng hợp/lọc phức tạp ngoài kịch bản có sẵn. "
-                "LUÔN dùng tham số :case_id để lọc hồ sơ hiện tại. " + DB_SCHEMA_SUMMARY
-            ),
+            "description": "Run read-only PostgreSQL SELECT for ad-hoc queries. Always filter case_id = :case_id. " + DB_SCHEMA_SUMMARY,
             "parameters": {
                 "type": "object",
-                "properties": {
-                    "sql": {
-                        "type": "string",
-                        "description": "Câu lệnh SELECT (hoặc WITH ... SELECT) hợp lệ trên PostgreSQL, có lọc case_id = :case_id khi truy vấn bảng hồ sơ.",
-                    },
-                },
+                "properties": {"sql": {"type": "string"}},
                 "required": ["sql"],
             },
         },
