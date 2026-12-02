@@ -42,7 +42,7 @@ function formatTime(value: string) {
 
 export function MoneyFlow() {
   const [caseId, setCaseId] = useState("");
-  const [caseName, setCaseName] = useState("Hồ sơ 132 Chứng từ lẻ Big4 (PDF)");
+  const [caseName, setCaseName] = useState("Hồ sơ 132 Chứng từ Big 4 (PDF)");
   const [graph, setGraph] = useState(emptyGraph);
   const [accounts, setAccounts] = useState<GraphData["elements"]["nodes"]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -343,7 +343,7 @@ export function MoneyFlow() {
               <span className="kpi-sub">{graph.elements.nodes.length} nút trên sơ đồ</span>
             </div>
             <div className="kpi-card">
-              <span className="kpi-label">Chứng từ PDF lẻ đã bóc</span>
+              <span className="kpi-label">Chứng từ PDF đã bóc</span>
               <strong className="kpi-value">{vouchers.length}</strong>
               <span className="kpi-sub">VTB · VCB · BIDV · Agribank</span>
             </div>
@@ -412,9 +412,9 @@ export function MoneyFlow() {
         )}
 
       {caseId && tab === "vouchers" && (
-        <section aria-label="Kho Chứng từ Ủy nhiệm chi lẻ đã bóc tách">
+        <section aria-label="Kho Chứng từ Ủy nhiệm chi đã bóc tách">
           <div className="vouchers-toolbar">
-            <h2>Kho Chứng từ PDF lẻ Big 4 ({filteredVouchers.length}/{vouchers.length})</h2>
+            <h2>Kho Chứng từ PDF Big 4 ({filteredVouchers.length}/{vouchers.length})</h2>
             <div className="bank-pills">
               {BANK_FILTERS.map((b) => (
                 <button
@@ -448,7 +448,7 @@ export function MoneyFlow() {
                       <th>Bên trả tiền (TK Nợ)</th>
                       <th>Bên thụ hưởng (TK Có)</th>
                       <th>Số tiền</th>
-                      <th>Chứng từ 1 trang</th>
+                      <th>Chứng từ</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -480,7 +480,7 @@ export function MoneyFlow() {
                               openVoucherPdf(v);
                             }}
                           >
-                            Xem PDF 1 trang
+                            Xem PDF
                           </button>
                         </td>
                       </tr>
@@ -493,12 +493,22 @@ export function MoneyFlow() {
                 <div className="voucher-inspector">
                   <div className="inspector-head">
                     <h3>Đối chiếu 3 lớp · {selectedVoucher.voucherNo} ({selectedVoucher.filename})</h3>
-                    <a
-                      href={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source`)}
-                      className="link"
-                    >
-                      Tải file PDF gốc
-                    </a>
+                    <div className="mf-header-actions">
+                      <a
+                        href={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source?inline=1`)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="link"
+                      >
+                        Mở tab mới ↗
+                      </a>
+                      <a
+                        href={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source`)}
+                        className="link"
+                      >
+                        Tải PDF
+                      </a>
+                    </div>
                   </div>
                   <p>
                     <strong>Nội dung:</strong> {selectedVoucher.remarks} · <strong>Số tiền bằng chữ:</strong>{" "}
@@ -506,12 +516,25 @@ export function MoneyFlow() {
                   </p>
                   <div className="voucher-three-pane">
                     <div>
-                      <h4>1. Chứng từ PDF gốc (1 trang)</h4>
-                      <iframe
+                      <h4>1. Chứng từ PDF gốc</h4>
+                      <object
                         className="pdf-preview-frame"
-                        title={`PDF ${selectedVoucher.voucherNo}`}
-                        src={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source?inline=1`)}
-                      />
+                        data={`${apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source?inline=1`)}#view=FitH`}
+                        type="application/pdf"
+                        aria-label={`PDF ${selectedVoucher.voucherNo}`}
+                      >
+                        <div className="pdf-fallback">
+                          <p>Trình duyệt không nhúng trực tiếp PDF.</p>
+                          <a
+                            href={apiUrl(`/cases/${caseId}/imports/${selectedVoucher.fileId}/source?inline=1`)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="link"
+                          >
+                            Mở file PDF trong tab mới ↗
+                          </a>
+                        </div>
+                      </object>
                     </div>
                     <div>
                       <h4>2. Raw Text bóc từ PDF (pypdf)</h4>
@@ -695,7 +718,7 @@ export function MoneyFlow() {
               <span><i className="dot dot-bidv" />BIDV</span>
               <span><i className="dot dot-agr" />Agribank</span>
               <span><i className="dot dot-ev" />Bằng chứng cảnh báo</span>
-              <span>· Click Node hoặc Mũi tên để Zoom &amp; xem Chứng từ PDF 1 trang</span>
+              <span>· Click Node hoặc Mũi tên để Zoom &amp; xem Chứng từ PDF</span>
             </div>
           </section>
 
@@ -720,14 +743,14 @@ export function MoneyFlow() {
                     <strong>{amountLabel(nodeStats.outAmt.toString(), "VND")}</strong>
                   </div>
                 </div>
-                <h3>Chứng từ PDF lẻ liên quan ({nodeStats.relatedVouchers.length})</h3>
+                <h3>Chứng từ PDF liên quan ({nodeStats.relatedVouchers.length})</h3>
                 <ul className="inspector-list">
                   {nodeStats.relatedVouchers.slice(0, 15).map((v) => (
                     <li key={v.id}>
                       <div><strong>{v.voucherNo}</strong> · {amountLabel(v.amountMinor, v.currency)}</div>
                       <small>{v.debitName} → {v.creditName}</small>
                       <div className="inspector-actions">
-                        <button type="button" className="link" onClick={() => openVoucherPdf(v)}>Xem PDF 1 trang</button>
+                        <button type="button" className="link" onClick={() => openVoucherPdf(v)}>Xem PDF</button>
                         <button type="button" className="link" onClick={() => inspectVoucherByRef(v.voucherNo)}>Soi Text/JSON</button>
                       </div>
                     </li>
@@ -758,7 +781,7 @@ export function MoneyFlow() {
                       <small>{formatTime(e.occurredAt)} · {statuses[e.reconciliationStatus]}</small>
                       <div className="inspector-actions">
                         <button type="button" className="link" onClick={() => openVoucherPdfByRef(e.reference)}>
-                          Xem PDF 1 trang
+                          Xem PDF
                         </button>
                         <button type="button" className="link" onClick={() => inspectVoucherByRef(e.reference)}>
                           Soi Text/JSON
@@ -810,7 +833,7 @@ export function MoneyFlow() {
                   </p>
                 )}
                 <p className="inspector-tip">
-                  Mẹo: Click trực tiếp vào bất kỳ <strong>Node tài khoản</strong> hoặc <strong>Mũi tên</strong> trên sơ đồ để zoom vào và mở trực tiếp tờ <strong>Ủy nhiệm chi PDF 1 trang</strong> gốc.
+                  Mẹo: Click trực tiếp vào bất kỳ <strong>Node tài khoản</strong> hoặc <strong>Mũi tên</strong> trên sơ đồ để zoom vào và mở trực tiếp <strong>Ủy nhiệm chi PDF</strong> gốc.
                 </p>
               </div>
             )}
@@ -824,11 +847,17 @@ export function MoneyFlow() {
             <div className="pdf-modal-head">
               <strong>{pdfModal.title}</strong>
               <div className="mf-header-actions">
+                <a href={pdfModal.url} target="_blank" rel="noopener noreferrer" className="link">Mở tab mới ↗</a>
                 <a href={pdfModal.downloadUrl} className="link">Tải PDF</a>
                 <button type="button" className="btn-secondary" onClick={() => setPdfModal(null)}>Đóng</button>
               </div>
             </div>
-            <iframe className="pdf-modal-frame" title={pdfModal.title} src={pdfModal.url} />
+            <object className="pdf-modal-frame" data={`${pdfModal.url}#view=FitH`} type="application/pdf" aria-label={pdfModal.title}>
+              <div className="pdf-fallback">
+                <p>Trình duyệt không hỗ trợ xem PDF trực tiếp trong khung này.</p>
+                <a href={pdfModal.url} target="_blank" rel="noopener noreferrer" className="link">Mở file PDF trong tab mới ↗</a>
+              </div>
+            </object>
           </div>
         </div>
       )}
