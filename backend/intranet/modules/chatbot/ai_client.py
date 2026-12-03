@@ -30,7 +30,7 @@ class OpenAICompatibleClient:
     def complete_with_tools(self, messages: list[dict], tools: list[dict]) -> dict:
         last_err = None
         working = list(messages)
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 response = self.client.chat.completions.create(
                     model=self.model,
@@ -58,30 +58,30 @@ class OpenAICompatibleClient:
             except Exception as err:
                 last_err = err
                 err_str = str(err)
-                if "rate_limit_exceeded" in err_str and attempt < 2:
+                if "rate_limit_exceeded" in err_str and attempt < 3:
                     m = RETRY_AFTER_RE.search(err_str)
-                    wait_s = min(12.0, float(m.group(1)) + 0.6) if m else 4.0
+                    wait_s = min(25.0, float(m.group(1)) + 0.8) if m else 5.0
                     time.sleep(wait_s)
                     continue
-                if "tool_use_failed" in err_str and attempt < 2:
+                if "tool_use_failed" in err_str and attempt < 3:
                     names = ", ".join(t["function"]["name"] for t in tools)
                     working = [
-                        *working,
+                        *messages,
                         {
                             "role": "system",
                             "content": f"Use ONLY exact function names: {names}.",
                         },
                     ]
                     continue
-                if _is_transient_error(err) and attempt < 2:
-                    time.sleep(1.2 * (attempt + 1))
+                if _is_transient_error(err) and attempt < 3:
+                    time.sleep(1.5 * (attempt + 1))
                     continue
                 raise
         raise last_err  # pragma: no cover
 
     def stream(self, messages: list[dict]) -> Iterator[str]:
         last_err = None
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 response = self.client.chat.completions.create(
                     model=self.model, messages=messages, stream=True, max_tokens=700
@@ -93,13 +93,13 @@ class OpenAICompatibleClient:
             except Exception as err:
                 last_err = err
                 err_str = str(err)
-                if "rate_limit_exceeded" in err_str and attempt < 2:
+                if "rate_limit_exceeded" in err_str and attempt < 3:
                     m = RETRY_AFTER_RE.search(err_str)
-                    wait_s = min(12.0, float(m.group(1)) + 0.6) if m else 4.0
+                    wait_s = min(25.0, float(m.group(1)) + 0.8) if m else 5.0
                     time.sleep(wait_s)
                     continue
-                if _is_transient_error(err) and attempt < 2:
-                    time.sleep(1.2 * (attempt + 1))
+                if _is_transient_error(err) and attempt < 3:
+                    time.sleep(1.5 * (attempt + 1))
                     continue
                 raise
         raise last_err  # pragma: no cover

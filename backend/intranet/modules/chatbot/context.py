@@ -158,4 +158,13 @@ def build_messages(
         system = f"{SYSTEM_PROMPT}\n\n<du_lieu_ho_so>\n{body}\n</kien_thuc_nghiep_vu>"
     else:
         system = f"{SYSTEM_PROMPT}\n\n<du_lieu_ho_so>\n{body}\n</du_lieu_ho_so>"
-    return [{"role": "system", "content": system}, *history]
+    compact_history = [
+        {
+            "role": m["role"],
+            "content": (m["content"][:600] + "…")
+            if m["role"] == "assistant" and len(m["content"]) > 600
+            else m["content"],
+        }
+        for m in history
+    ]
+    return [{"role": "system", "content": system}, *compact_history]
