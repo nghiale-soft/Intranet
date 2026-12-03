@@ -76,6 +76,7 @@ def create_blueprint(repo, ai):
                 try:
                     working = list(messages)
                     if engine is not None and hasattr(ai, "complete_with_tools"):
+                        exhausted = True
                         for _ in range(MAX_TOOL_ROUNDS):
                             reply = ai.complete_with_tools(working, TOOL_DEFINITIONS)
                             tool_calls = reply.get("tool_calls") or []
@@ -86,6 +87,7 @@ def create_blueprint(repo, ai):
                                         out_q.put(sse("delta", {"text": text_out[idx:idx + 48]}))
                                     out_q.put(sse("done", {}))
                                     return
+                                exhausted = False
                                 break
                             working.append({
                                 "role": "assistant",
@@ -100,6 +102,11 @@ def create_blueprint(repo, ai):
                                     "tool_call_id": tc.get("id", ""),
                                     "content": tool_output,
                                 })
+                        if exhausted:
+                            working.append({
+                                "role": "system",
+                                "content": "Đã đủ dữ liệu tra cứu, KHÔNG gọi thêm công cụ hay in thẻ <tool_call>. Hãy trả lời ngay bằng tiếng Việt rõ ràng.",
+                            })
 
                     for piece in ai.stream(working):
                         out_q.put(sse("delta", {"text": piece}))
