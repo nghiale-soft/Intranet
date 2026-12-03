@@ -69,9 +69,11 @@ def create_blueprint(repo, ai):
 
         def events():
             try:
+                yield ": keepalive\n\n"
                 working = list(messages)
                 if engine is not None and hasattr(ai, "complete_with_tools"):
                     for _ in range(MAX_TOOL_ROUNDS):
+                        yield ": keepalive\n\n"
                         reply = ai.complete_with_tools(working, TOOL_DEFINITIONS)
                         tool_calls = reply.get("tool_calls") or []
                         if not tool_calls:
