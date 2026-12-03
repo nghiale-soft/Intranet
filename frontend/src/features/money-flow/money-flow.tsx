@@ -404,13 +404,15 @@ export function MoneyFlow() {
 
   function openClusterOnGraph(cluster: AlertCluster) {
     void run(async () => {
-      const params = new URLSearchParams({ focus: cluster.hubAccountId, depth: "1" });
+      const params = new URLSearchParams({
+        networkAccounts: cluster.memberIds.join(","),
+      });
       const data = await request<GraphData>(`/cases/${caseId}/graph?${params}`);
       setGraph(data);
+      setActiveNetworkId("ALL");
       setGraphViewMode("canvas");
-      setFocus(cluster.hubAccountId);
-      setAppliedFocus(cluster.hubAccountId);
-      setDepth("1");
+      setFocus("");
+      setAppliedFocus("");
       setGraphScopeLabel(`Cụm đường dây liên đới · ${cluster.hubName} (${cluster.memberCount} TK móc nối)`);
       setSelectedNode(null);
       setSelectedEdgeGroup(null);
@@ -421,6 +423,11 @@ export function MoneyFlow() {
 
   function showFullNetwork() {
     if (!caseId) return;
+    const activeNet = networks.find((n) => n.id === activeNetworkId) ?? null;
+    if (activeNet) {
+      selectNetwork(activeNet);
+      return;
+    }
     void run(async () => {
       const data = await request<GraphData>(`/cases/${caseId}/graph`);
       setGraph(data);
@@ -1058,8 +1065,8 @@ export function MoneyFlow() {
                             <th>Tiêu chí</th>
                             <th>Điểm</th>
                             <th>Vào / Ra</th>
-                            <th>Mức độ</th>
-                            <th>Thao tác</th>
+                            <th style={{ minWidth: 120, whiteSpace: "nowrap" }}>Mức độ</th>
+                            <th style={{ minWidth: 96, whiteSpace: "nowrap" }}>Thao tác</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1130,11 +1137,11 @@ export function MoneyFlow() {
                         <tr>
                           <th>Cụm Đường dây</th>
                           <th>Đầu mối</th>
-                          <th>TK móc nối</th>
+                          <th style={{ minWidth: 115, whiteSpace: "nowrap" }}>TK móc nối</th>
                           <th>Số GD</th>
                           <th>Tổng lưu chuyển</th>
                           <th>Thành viên tiêu biểu</th>
-                          <th>Thao tác</th>
+                          <th style={{ minWidth: 125, whiteSpace: "nowrap" }}>Thao tác</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1597,14 +1604,14 @@ export function MoneyFlow() {
             <button disabled={busy}>Lọc</button>
           </form>
 
-          {graphScopeLabel && (
+          {graphScopeLabel && (appliedFocus !== "" || activeNetworkId === "ALL") && (
             <div className="subgraph-bar">
               <span>
                 Đang xem biểu đồ con: <strong>{graphScopeLabel}</strong> ({graph.elements.nodes.length} tài khoản ·{" "}
                 {graph.elements.edges.length} GD)
               </span>
               <button type="button" disabled={busy} onClick={showFullNetwork}>
-                ← Quay lại toàn bộ mạng lưới
+                {activeNetworkId !== "ALL" ? "← Quay lại lưới đang xem" : "← Quay lại toàn bộ mạng lưới"}
               </button>
             </div>
           )}
@@ -1675,9 +1682,9 @@ export function MoneyFlow() {
                     >
                       Tách biểu đồ riêng TK này (1 chặng)
                     </button>
-                    {graphScopeLabel && (
+                    {graphScopeLabel && (appliedFocus !== "" || activeNetworkId === "ALL") && (
                       <button type="button" className="btn-secondary" disabled={busy} onClick={showFullNetwork}>
-                        ← Toàn mạng
+                        {activeNetworkId !== "ALL" ? "← Về lưới" : "← Toàn mạng"}
                       </button>
                     )}
                   </div>

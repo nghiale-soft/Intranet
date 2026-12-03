@@ -91,7 +91,7 @@ def create_blueprint(repo, ai):
                                 break
                             working.append({
                                 "role": "assistant",
-                                "content": reply.get("content") or None,
+                                "content": reply.get("content") or "",
                                 "tool_calls": tool_calls,
                             })
                             for tc in tool_calls:

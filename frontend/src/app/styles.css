@@ -808,6 +808,8 @@ label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; color: #47
 }
 
 .badge-ok {
+  display: inline-block;
+  white-space: nowrap;
   font-size: 11.5px;
   font-weight: 600;
   color: #15803d;
@@ -818,6 +820,8 @@ label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; color: #47
 }
 
 .badge-warn {
+  display: inline-block;
+  white-space: nowrap;
   font-size: 11.5px;
   font-weight: 600;
   color: #b45309;
@@ -901,6 +905,8 @@ label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 500; color: #47
 }
 
 .badge-danger {
+  display: inline-block;
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 700;
   color: #b91c1c;

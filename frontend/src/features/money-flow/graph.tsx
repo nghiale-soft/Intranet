@@ -108,7 +108,7 @@ export function MoneyGraph({
   const wrapRef = useRef<HTMLDivElement>(null);
   const ref = useRef<Core | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>("concentric");
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>("cose");
   const [hoverInfo, setHoverInfo] = useState<string>("");
 
   const onEdgeRef = useRef(onSelectEdgeGroup);
