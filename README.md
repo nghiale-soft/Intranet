@@ -4,215 +4,83 @@ Hệ thống phân tích dòng tiền từ Ủy nhiệm chi Big 4 (PDF/Ảnh OCR
 
 ---
 
-## 1. Kiến trúc & Danh sách Service / Image
+## 1. Đóng gói 1 file `.zip` (`linux/amd64`) & Chạy 1 lệnh
 
-Hệ thống đóng gói qua [compose.yaml](compose.yaml) gồm các thành phần:
+### Trên máy có mạng (tạo bundle mang vào công ty)
+```sh
+bash scripts/pack-offline.sh
+```
+Lệnh này tự ép `DOCKER_DEFAULT_PLATFORM=linux/amd64`, pull/build toàn bộ 5 Docker images (`pgvector/pgvector:pg17`, `nginx:alpine`, `intranet-qltt-backend:demo`, `intranet-qltt-frontend:demo`, `intranet-qltt-ocr-demo:demo`), gom [compose.yaml](compose.yaml), [nginx/](nginx/), [mock/](mock/), [.env.example](.env.example) và xuất ra duy nhất 1 file:
+`dist/intranet-qltt-bundle.zip`
 
-| Service | Docker Image | Cổng nội bộ | Vai trò |
-| :--- | :--- | :--- | :--- |
-| `postgres` | `pgvector/pgvector:pg17` | `5432` | PostgreSQL 17 + pgvector lưu hồ sơ, chứng từ, lưới, cảnh báo, điều luật |
-| `migrate` | `intranet-qltt-backend:demo` | — | Chạy `alembic upgrade head` trước khi bật backend |
-| `backend` | `intranet-qltt-backend:demo` | `5500` | Flask API, phân tích đồ thị, OCR client, Chatbot AI (SSE + SQL read-only) |
-| `frontend` | `intranet-qltt-frontend:demo` | `3000` (map `${FRONTEND_PORT:-3301}`) | Next.js UI + Cytoscape.js |
-| `ocr-mcp-demo` | `intranet-qltt-ocr-demo:demo` | `8000` | OCR Tesseract (`vie+eng`) demo; **có thể tắt** khi trỏ vào OCR MCP thật của VietinBank |
+### Trên máy / VPS công ty (giải nén `.zip` rồi chạy 1 lệnh)
+- **Linux / Git Bash:**
+  ```sh
+  bash start-demo.sh
+  ```
+- **Windows PowerShell:**
+  ```powershell
+  .\start-demo.ps1
+  ```
+Script tự nạp `.tar`, tạo volume/network, bật Docker Compose (Backend tự chạy `alembic upgrade head`, Nginx tách `/intranet/api/` → `backend:5500` và `/` → `frontend:3000`) và nạp sẵn 206 chứng từ demo.
+- Mở trực tiếp trên máy: `http://127.0.0.1/intranet`
+- Hoặc gửi sếp qua IP nội bộ (ví dụ máy bạn là `10.192.8.12`): `http://10.192.8.12/intranet`
 
 ---
 
-## 2. Chạy ở Local (Hoàn toàn bằng Docker Compose)
+## 2. Trỏ Domain công ty về máy bạn (ví dụ IP `10.192.8.12`)
 
-### Yêu cầu
-- Docker Desktop (Docker Compose v2) + Git.
-- Không cần cài Python, `uv` hay Node.js/npm trên máy.
+### Nhờ Net Admin làm 2 việc
+1. Trỏ bản ghi DNS (`A` record): `qltt.tenmien-congty.vn` → `10.192.8.12` (và mở firewall liên VLAN nếu máy sếp khác dải mạng với `10.192.8.12`)
+2. Cấp cặp SSL Cert (`company.crt` + `company.key`). *(Nếu công ty dùng F5 / Load Balancer gắn SSL ở ngoài rồi forward vào `http://10.192.8.12:80` thì máy bạn không cần gắn cert).*
 
-### Các bước chạy
+### Tự mở Firewall & bật HTTPS (port 443) trên máy `10.192.8.12`
+1. **Mở Firewall trên máy bạn** cho phép nhận kết nối port `80` và `443`:
+   - **Windows (mở PowerShell Run as Administrator):**
+     ```powershell
+     New-NetFirewallRule -DisplayName "Intranet QLTT HTTP 80" -Direction Inbound -LocalPort 80 -Protocol TCP -Action Allow
+     New-NetFirewallRule -DisplayName "Intranet QLTT HTTPS 443" -Direction Inbound -LocalPort 443 -Protocol TCP -Action Allow
+     ```
+   - **Linux (nếu dùng Ubuntu/Debian VPS):**
+     ```sh
+     sudo ufw allow 80/tcp && sudo ufw allow 443/tcp
+     ```
+2. Copy `company.crt` và `company.key` vào thư mục `./nginx/ssl/`
+3. Mở comment khối `server { listen 443 ssl ... }` trong [nginx/default.conf](nginx/default.conf) và sửa `server_name` thành tên miền thật
+4. Khởi động lại Nginx:
+   ```sh
+   docker compose --env-file .env restart nginx
+   curl -I https://qltt.tenmien-congty.vn/intranet
+   ```
 
-1. Tạo file cấu hình từ mẫu:
+---
 
-```sh
-cp .env.example .env
-```
+## 3. Cấu hình OCR & AI nội bộ trong `.env`
 
-2. Thêm 3 dòng bind về `127.0.0.1` trong `.env` để chạy hoàn toàn trên máy local:
+Backend gọi **nội bộ (server-to-server)** tới `OCR_MCP_URL` và `AI_BASE_URL`, không cần public ra ngoài:
 
 ```dotenv
-POSTGRES_BIND_ADDRESS=127.0.0.1
-BACKEND_BIND_ADDRESS=127.0.0.1
-FRONTEND_BIND_ADDRESS=127.0.0.1
-POSTGRES_PORT=55433
-FRONTEND_PORT=3301
-POSTGRES_PASSWORD=dev_local_password
-```
+# OCR thật của VietinBank (mặc định bundle dùng http://ocr-mcp-demo:8000/litellm/hackathon/ocr)
+OCR_MCP_URL=http://10.6.136.87:8000/litellm/hackathon/ocr
+OCR_MCP_TOKEN=<hk_token_that>
 
-3. Tạo volume/network lần đầu (nếu chưa có) và bật toàn bộ stack:
-
-```sh
-docker volume create intranet-qltt-db_postgres_data
-docker network create common-service-net
-docker compose --env-file .env up --build -d --wait
-```
-
-4. Mở trình duyệt: `http://127.0.0.1:3301/intranet`
-
-Dừng ứng dụng (giữ nguyên dữ liệu DB):
-
-```sh
-docker compose --env-file .env down
-```
-
----
-
-## 3. Đóng gói & Triển khai lên Máy / VPS Công ty
-
-### Bước 1: Chuẩn bị Docker Images
-
-**Trường hợp 1 — VPS công ty có mạng (Git + Docker Hub/Registry):**
-Clone/pull code trực tiếp trên VPS và build tại chỗ (xem Bước 2).
-
-**Trường hợp 2 — VPS công ty tách mạng (Offline / Air-gapped):**
-Trên máy dev (build đúng kiến trúc `linux/amd64` của server Linux công ty):
-
-```sh
-docker compose --env-file .env build --platform linux/amd64
-docker pull --platform linux/amd64 pgvector/pgvector:pg17
-
-# Đóng gói toàn bộ 4 image thành 1 file .tar
-docker save -o intranet-qltt-images.tar \
-  pgvector/pgvector:pg17 \
-  intranet-qltt-backend:demo \
-  intranet-qltt-frontend:demo \
-  intranet-qltt-ocr-demo:demo
-```
-
-Copy `intranet-qltt-images.tar`, `compose.yaml`, thư mục `mock/` và `.env` lên VPS công ty, sau đó nạp lại image:
-
-```sh
-docker load -i intranet-qltt-images.tar
-```
-
-> **Lưu ý về `NEXT_PUBLIC_BASE_PATH` khi build Frontend:**
-> - Nếu chạy dưới subpath `/intranet` (ví dụ `https://portal.company.vn/intranet`), giữ mặc định `NEXT_PUBLIC_BASE_PATH=/intranet`.
-> - Nếu chạy thẳng ở **domain riêng tại root** (ví dụ `https://qltt.company.vn/`), **bắt buộc** set `NEXT_PUBLIC_BASE_PATH=` (chuỗi rỗng) ngay lúc `docker compose build frontend` vì Next.js nhúng `basePath` tại thời điểm build.
-
----
-
-### Bước 2: Cấu hình `.env` & Dựng Compose trên VPS Công ty
-
-Trên VPS công ty, tạo file `.env` chuẩn production nội bộ:
-
-```dotenv
-# Bind toàn bộ service về 127.0.0.1 — chỉ public qua Nginx port 443
-POSTGRES_BIND_ADDRESS=127.0.0.1
-BACKEND_BIND_ADDRESS=127.0.0.1
-FRONTEND_BIND_ADDRESS=127.0.0.1
-
-FRONTEND_PORT=3301
-BACKEND_PORT=5500
-POSTGRES_PORT=55433
-POSTGRES_DB=intranet_qltt
-POSTGRES_USER=intranet
-POSTGRES_PASSWORD=<mat_khau_manh_moi_truong_cong_ty>
-
-# Nếu dùng domain gốc https://qltt.company.vn/ thì để trống; nếu dùng /intranet thì giữ /intranet
-NEXT_PUBLIC_BASE_PATH=/intranet
-
-# LLM nội bộ công ty (chuẩn OpenAI-compatible)
+# LLM nội bộ chuẩn OpenAI-compatible
 AI_BASE_URL=http://<ip-hoac-domain-llm-noi-bo>/v1
 AI_API_KEY=<api_key_noi_bo>
 AI_MODEL=<ten_model_noi_bo>
-AI_TIMEOUT=60
-
-# OCR MCP thật của VietinBank (hoặc giữ http://ocr-mcp-demo:8000/litellm/hackathon/ocr nếu dùng bản demo)
-OCR_MCP_URL=http://10.6.136.87:8000/litellm/hackathon/ocr
-OCR_MCP_TOKEN=<hk_token_that>
-OCR_MCP_TIMEOUT=1200
 ```
 
-Tạo volume, network (nếu chưa có) và khởi chạy:
-
+Sửa `.env` xong chạy lại:
 ```sh
-docker volume create intranet-qltt-db_postgres_data
-docker network create common-service-net
-
-# Nếu VPS có mạng & cần build từ source:
-docker compose --env-file .env up --build -d --wait
-
-# Nếu đã load từ file .tar (offline):
-docker compose --env-file .env up -d --no-build --wait
-```
-
-Kiểm tra các container đều `healthy`:
-
-```sh
-docker compose --env-file .env ps
-curl -fsS http://127.0.0.1:5500/health
+docker compose --env-file .env up -d --no-build
 ```
 
 ---
 
-### Bước 3: Public Port 443 (HTTPS) & Nhờ Net Admin Trỏ Domain
-
-**Đúng quy trình chuẩn:**
-1. **Không** mở trực tiếp các port `3301`, `5500`, `55433` ra ngoài mạng. Chỉ mở duy nhất **TCP 443** (và `80` để redirect HTTPS nếu cần) trên firewall của VPS.
-2. Dựng **Nginx Reverse Proxy** trên VPS lắng nghe cổng **443 (SSL/TLS)**, trỏ về Frontend `http://127.0.0.1:3301`.
-3. **Nhờ Net Admin** thực hiện 3 việc:
-   - Trỏ bản ghi DNS (`A` record): `qltt.tenmien-congty.vn` -> `<IP_VPS>`.
-   - Mở firewall cho phép mạng nhân viên/VPN truy cập **TCP 443** tới `<IP_VPS>`.
-   - Cấp chứng chỉ SSL (`.crt` + `.key`, hoặc wildcard cert công ty). *(Nếu công ty dùng F5 / Load Balancer / Cloudflare terminate SSL ở lớp ngoài rồi mới đẩy về VPS, thì chỉ cần cấu hình LB trỏ về `http://<IP_VPS>:3301` hoặc Nginx `80` tùy chính sách an toàn mạng).*
-
-#### Mẫu cấu hình Nginx cho Port 443 (bắt buộc tối ưu cho SSE Chatbot & Upload PDF/OCR)
-
-Tạo `/etc/nginx/conf.d/qltt.conf` (hoặc trên Nginx Gateway):
-
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name qltt.tenmien-congty.vn;
-
-    ssl_certificate     /etc/nginx/ssl/company.crt;
-    ssl_certificate_key /etc/nginx/ssl/company.key;
-
-    # Cho phép upload batch nhiều PDF/Ảnh chứng từ
-    client_max_body_size 100M;
-
-    # Quan trọng: Tắt buffer & tăng timeout để stream SSE Chatbot (/chat) và quét OCR không bị ngắt 504
-    proxy_buffering off;
-    proxy_cache off;
-    proxy_read_timeout 300s;
-    proxy_send_timeout 300s;
-
-    location / {
-        proxy_pass http://127.0.0.1:3301;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Connection "";
-    }
-}
-```
-
-Kiểm tra & reload Nginx:
+## 4. Kiểm tra & Debug nhanh (Docker)
 
 ```sh
-sudo nginx -t && sudo systemctl reload nginx
-curl -I https://qltt.tenmien-congty.vn/intranet
-```
-
----
-
-## 4. Kiểm tra & Debug nhanh (qua Docker)
-
-```sh
-# Xem trạng thái container
 docker compose --env-file .env ps
-
-# Xem log backend, frontend, ocr, migrate
-docker compose --env-file .env logs -f --tail=100 backend frontend
-
-# Kiểm tra health & tạo hồ sơ demo
-curl -fsS http://127.0.0.1:5500/health
-curl -I http://127.0.0.1:3301/intranet
+docker compose --env-file .env logs -f --tail=100 backend frontend nginx
+docker compose --env-file .env down   # Dừng app (giữ nguyên dữ liệu DB)
 ```
-
-- **Tài liệu thiết kế & AI Agent**: xem [docs/project/PROJECT-INDEX.md](docs/project/PROJECT-INDEX.md) và [AGENTS.md](AGENTS.md).
