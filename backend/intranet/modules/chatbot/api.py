@@ -1,5 +1,7 @@
 import json
 import logging
+import queue
+import threading
 
 from flask import Blueprint, Response, jsonify, request
 
@@ -68,49 +70,61 @@ def create_blueprint(repo, ai):
         )
 
         def events():
-            try:
-                yield ": keepalive\n\n"
-                working = list(messages)
-                if engine is not None and hasattr(ai, "complete_with_tools"):
-                    for _ in range(MAX_TOOL_ROUNDS):
-                        yield ": keepalive\n\n"
-                        reply = ai.complete_with_tools(working, TOOL_DEFINITIONS)
-                        tool_calls = reply.get("tool_calls") or []
-                        if not tool_calls:
-                            text_out = reply.get("content") or ""
-                            if text_out:
-                                for idx in range(0, len(text_out), 48):
-                                    yield sse("delta", {"text": text_out[idx:idx + 48]})
-                                yield sse("done", {})
-                                return
-                            break
-                        working.append({
-                            "role": "assistant",
-                            "content": reply.get("content") or None,
-                            "tool_calls": tool_calls,
-                        })
-                        for tc in tool_calls:
-                            fn = tc.get("function") or {}
-                            tool_output = execute_tool(repo, case_id, fn.get("name", ""), fn.get("arguments", "{}"))
-                            working.append({
-                                "role": "tool",
-                                "tool_call_id": tc.get("id", ""),
-                                "content": tool_output,
-                            })
+            out_q: queue.Queue[str | None] = queue.Queue()
 
-                for piece in ai.stream(working):
-                    yield sse("delta", {"text": piece})
-            except Exception as error:  # hết quota (429), model bị gỡ, mạng lỗi...
-                log.warning(
-                    "Gọi AI lỗi: %s (status=%s)",
-                    type(error).__name__,
-                    getattr(error, "status_code", None),
-                )
-                yield sse(
-                    "error", {"error": "Dịch vụ AI gặp lỗi, vui lòng thử lại sau."}
-                )
-                return
-            yield sse("done", {})
+            def worker():
+                try:
+                    working = list(messages)
+                    if engine is not None and hasattr(ai, "complete_with_tools"):
+                        for _ in range(MAX_TOOL_ROUNDS):
+                            reply = ai.complete_with_tools(working, TOOL_DEFINITIONS)
+                            tool_calls = reply.get("tool_calls") or []
+                            if not tool_calls:
+                                text_out = reply.get("content") or ""
+                                if text_out:
+                                    for idx in range(0, len(text_out), 48):
+                                        out_q.put(sse("delta", {"text": text_out[idx:idx + 48]}))
+                                    out_q.put(sse("done", {}))
+                                    return
+                                break
+                            working.append({
+                                "role": "assistant",
+                                "content": reply.get("content") or None,
+                                "tool_calls": tool_calls,
+                            })
+                            for tc in tool_calls:
+                                fn = tc.get("function") or {}
+                                tool_output = execute_tool(repo, case_id, fn.get("name", ""), fn.get("arguments", "{}"))
+                                working.append({
+                                    "role": "tool",
+                                    "tool_call_id": tc.get("id", ""),
+                                    "content": tool_output,
+                                })
+
+                    for piece in ai.stream(working):
+                        out_q.put(sse("delta", {"text": piece}))
+                    out_q.put(sse("done", {}))
+                except Exception as error:  # hết quota (429), model bị gỡ, mạng lỗi...
+                    log.warning(
+                        "Gọi AI lỗi: %s (status=%s)",
+                        type(error).__name__,
+                        getattr(error, "status_code", None),
+                    )
+                    out_q.put(sse("error", {"error": "Dịch vụ AI gặp lỗi, vui lòng thử lại sau."}))
+                finally:
+                    out_q.put(None)
+
+            threading.Thread(target=worker, daemon=True).start()
+            yield ": keepalive\n\n"
+            while True:
+                try:
+                    chunk = out_q.get(timeout=5.0)
+                except queue.Empty:
+                    yield ": keepalive\n\n"
+                    continue
+                if chunk is None:
+                    break
+                yield chunk
 
         return Response(
             events(),
