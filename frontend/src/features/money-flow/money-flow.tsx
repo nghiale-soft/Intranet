@@ -404,12 +404,13 @@ export function MoneyFlow() {
 
   function openClusterOnGraph(cluster: AlertCluster) {
     void run(async () => {
+      const matchedNet = networks.find((n) => cluster.memberIds.some((id) => n.accountIds.includes(id)));
       const params = new URLSearchParams({
         networkAccounts: cluster.memberIds.join(","),
       });
       const data = await request<GraphData>(`/cases/${caseId}/graph?${params}`);
       setGraph(data);
-      setActiveNetworkId("ALL");
+      setActiveNetworkId(matchedNet ? matchedNet.id : "CLUSTER");
       setGraphViewMode("canvas");
       setFocus("");
       setAppliedFocus("");
@@ -423,21 +424,12 @@ export function MoneyFlow() {
 
   function showFullNetwork() {
     if (!caseId) return;
-    const activeNet = networks.find((n) => n.id === activeNetworkId) ?? null;
+    const activeNet = networks.find((n) => n.id === activeNetworkId) ?? networks[0] ?? null;
     if (activeNet) {
       selectNetwork(activeNet);
       return;
     }
-    void run(async () => {
-      const data = await request<GraphData>(`/cases/${caseId}/graph`);
-      setGraph(data);
-      setAppliedFocus("");
-      setFocus("");
-      setGraphScopeLabel("");
-      setSelectedNode(null);
-      setSelectedEdgeGroup(null);
-      setDetail(null);
-    });
+    setGraphViewMode("list");
   }
 
   function drillIntoNode(node: GraphNode) {
@@ -1604,14 +1596,14 @@ export function MoneyFlow() {
             <button disabled={busy}>Lọc</button>
           </form>
 
-          {graphScopeLabel && (appliedFocus !== "" || activeNetworkId === "ALL") && (
+          {graphScopeLabel && (appliedFocus !== "" || graphScopeLabel.startsWith("5 GD cảnh báo")) && (
             <div className="subgraph-bar">
               <span>
                 Đang xem biểu đồ con: <strong>{graphScopeLabel}</strong> ({graph.elements.nodes.length} tài khoản ·{" "}
                 {graph.elements.edges.length} GD)
               </span>
               <button type="button" disabled={busy} onClick={showFullNetwork}>
-                {activeNetworkId !== "ALL" ? "← Quay lại lưới đang xem" : "← Quay lại toàn bộ mạng lưới"}
+                ← Quay lại lưới đang xem
               </button>
             </div>
           )}
@@ -1682,9 +1674,9 @@ export function MoneyFlow() {
                     >
                       Tách biểu đồ riêng TK này (1 chặng)
                     </button>
-                    {graphScopeLabel && (appliedFocus !== "" || activeNetworkId === "ALL") && (
+                    {graphScopeLabel && (appliedFocus !== "" || graphScopeLabel.startsWith("5 GD cảnh báo")) && (
                       <button type="button" className="btn-secondary" disabled={busy} onClick={showFullNetwork}>
-                        {activeNetworkId !== "ALL" ? "← Về lưới" : "← Toàn mạng"}
+                        ← Về lưới
                       </button>
                     )}
                   </div>

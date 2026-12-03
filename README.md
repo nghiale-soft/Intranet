@@ -1,193 +1,218 @@
-# Intranet QLTT · Demo phân tích dòng tiền
+# VietinBank QLTT · Hệ thống Phân tích Dòng tiền & Đối soát Chứng từ
 
-Prototype local cho chức năng **Phân tích Dòng tiền & Xử lý Sao kê**. Luồng demo hiện có:
+Hệ thống phân tích dòng tiền từ Ủy nhiệm chi Big 4 (PDF/Ảnh OCR + XML), tự động tách lưới giao dịch (Union-Find), chấm điểm cảnh báo theo 7 tiêu chí Luật PCRT 2022, đối chiếu 3 lớp chứng từ gốc và Trợ lý AI tra cứu DB thời gian thực.
 
-```text
-7 XML giả lập → Flask import/đối soát → PostgreSQL
-                              ├→ graph JSON → Next.js + Cytoscape.js
-                              └→ rule demo → cảnh báo NEW
-```
+---
 
-Dữ liệu chỉ là synthetic fixture trong [mock/](mock/). Demo chưa có đăng nhập, phân quyền, phân công cảnh báo, OCR hoặc AI.
+## 1. Kiến trúc & Danh sách Service / Image
 
-## 1. Yêu cầu máy dev
+Hệ thống đóng gói qua [compose.yaml](compose.yaml) gồm các thành phần:
 
-- Docker Desktop có Docker Compose v2.
-- Git.
-- Khoảng 4 GB dung lượng trống cho image và dependency cache.
-- Không cần cài Node.js hoặc Python để chạy bằng Docker. Dockerfile dùng Node 22 cho frontend và Python 3.13 cho backend.
+| Service | Docker Image | Cổng nội bộ | Vai trò |
+| :--- | :--- | :--- | :--- |
+| `postgres` | `pgvector/pgvector:pg17` | `5432` | PostgreSQL 17 + pgvector lưu hồ sơ, chứng từ, lưới, cảnh báo, điều luật |
+| `migrate` | `intranet-qltt-backend:demo` | — | Chạy `alembic upgrade head` trước khi bật backend |
+| `backend` | `intranet-qltt-backend:demo` | `5500` | Flask API, phân tích đồ thị, OCR client, Chatbot AI (SSE + SQL read-only) |
+| `frontend` | `intranet-qltt-frontend:demo` | `3000` (map `${FRONTEND_PORT:-3301}`) | Next.js UI + Cytoscape.js |
+| `ocr-mcp-demo` | `intranet-qltt-ocr-demo:demo` | `8000` | OCR Tesseract (`vie+eng`) demo; **có thể tắt** khi trỏ vào OCR MCP thật của VietinBank |
 
-Kiểm tra:
+---
+
+## 2. Chạy ở Local (Hoàn toàn bằng Docker Compose)
+
+### Yêu cầu
+- Docker Desktop (Docker Compose v2) + Git.
+- Không cần cài Python, `uv` hay Node.js/npm trên máy.
+
+### Các bước chạy
+
+1. Tạo file cấu hình từ mẫu:
 
 ```sh
-docker --version
-docker compose version
-git --version
-```
-
-## 2. Lấy mã nguồn và tạo cấu hình
-
-```sh
-git clone https://github.com/nghiale-soft/Intranet.git
-cd Intranet
 cp .env.example .env
 ```
 
-Mở `.env` và đặt các giá trị sau:
+2. Thêm 3 dòng bind về `127.0.0.1` trong `.env` để chạy hoàn toàn trên máy local:
 
 ```dotenv
+POSTGRES_BIND_ADDRESS=127.0.0.1
+BACKEND_BIND_ADDRESS=127.0.0.1
+FRONTEND_BIND_ADDRESS=127.0.0.1
+POSTGRES_PORT=55433
 FRONTEND_PORT=3301
-POSTGRES_HOST=<địa chỉ PostgreSQL trên VPS>
-POSTGRES_PORT=5432
-POSTGRES_DB=intranet_demo
-POSTGRES_USER=intranet
-POSTGRES_PASSWORD=...
+POSTGRES_PASSWORD=dev_local_password
 ```
 
-`POSTGRES_PASSWORD` chỉ dùng cho môi trường VPS/dev tương ứng. Không commit `.env`, mật khẩu hoặc dữ liệu thật.
-
-## 3. Kết nối PostgreSQL trên VPS
-
-PostgreSQL được quản trị và chạy sẵn trên VPS; repository này chỉ chạy migration, backend và frontend.
-
-- `POSTGRES_HOST`: hostname/IP mà **container backend** có thể kết nối tới.
-- `POSTGRES_PORT`: cổng PostgreSQL trên VPS, thường là `5432`.
-- Database, user và password phải tồn tại trước khi chạy migration.
-- Firewall/security group của VPS phải cho phép kết nối từ máy/container chạy backend.
-- Không chạy thêm một PostgreSQL local bằng Compose cho project này.
-
-Kiểm tra cấu hình Compose trước khi chạy:
+3. Tạo volume/network lần đầu (nếu chưa có) và bật toàn bộ stack:
 
 ```sh
-docker compose --env-file .env config --quiet
-```
-
-Khởi động frontend, backend và migration:
-
-```sh
+docker volume create intranet-qltt-db_postgres_data
+docker network create common-service-net
 docker compose --env-file .env up --build -d --wait
 ```
 
-`migrate` chạy `alembic upgrade head` trước. Backend chỉ khởi động sau khi migration thành công; frontend chỉ khởi động sau khi backend healthy.
+4. Mở trình duyệt: `http://127.0.0.1:3301/intranet`
 
-## 4. Mở ứng dụng và chạy luồng demo
+Dừng ứng dụng (giữ nguyên dữ liệu DB):
 
-Mở:
-
-```text
-http://127.0.0.1:3301
+```sh
+docker compose --env-file .env down
 ```
 
-Nếu đổi `FRONTEND_PORT`, dùng cổng mới trong `.env`.
+---
 
-Trên giao diện:
+## 3. Đóng gói & Triển khai lên Máy / VPS Công ty
 
-1. Bấm **Tạo hồ sơ**.
-2. Chọn cả 7 file `mock/case-dn-a.xml` đến `mock/case-dn-g.xml`.
-3. Bấm **Nhập XML**.
-4. Chọn tài khoản/trạng thái lọc để xem graph.
-5. Mở thẻ **Cảnh báo demo** để tô các cạnh bằng chứng.
-6. Bấm một cạnh để xem bút toán nguồn và mở XML gốc.
+### Bước 1: Chuẩn bị Docker Images
 
-Kết quả mong đợi:
+**Trường hợp 1 — VPS công ty có mạng (Git + Docker Hub/Registry):**
+Clone/pull code trực tiếp trên VPS và build tại chỗ (xem Bước 2).
 
-- 7 sao kê, 176 bút toán nguồn.
-- 20 tài khoản có mã và 12 đầu mút chưa xác định.
-- Cảnh báo của `TEST-DN-001` ở trạng thái `NEW`.
-- Tiền vào `145.853.750.000 VND`, tiền ra `138.842.500.000 VND`.
-- Bằng chứng: `DN-101`, `DN-102`, `DN-103`, `DN-105`, `DN-106`.
+**Trường hợp 2 — VPS công ty tách mạng (Offline / Air-gapped):**
+Trên máy dev (build đúng kiến trúc `linux/amd64` của server Linux công ty):
 
-Runbook chi tiết: [mock/DEMO-RUNBOOK.md](mock/DEMO-RUNBOOK.md). Kết quả máy đọc được: [mock/demo-manifest.yaml](mock/demo-manifest.yaml).
+```sh
+docker compose --env-file .env build --platform linux/amd64
+docker pull --platform linux/amd64 pgvector/pgvector:pg17
 
-## 6. Kiểm tra trạng thái và debug
+# Đóng gói toàn bộ 4 image thành 1 file .tar
+docker save -o intranet-qltt-images.tar \
+  pgvector/pgvector:pg17 \
+  intranet-qltt-backend:demo \
+  intranet-qltt-frontend:demo \
+  intranet-qltt-ocr-demo:demo
+```
 
-Xem container:
+Copy `intranet-qltt-images.tar`, `compose.yaml`, thư mục `mock/` và `.env` lên VPS công ty, sau đó nạp lại image:
+
+```sh
+docker load -i intranet-qltt-images.tar
+```
+
+> **Lưu ý về `NEXT_PUBLIC_BASE_PATH` khi build Frontend:**
+> - Nếu chạy dưới subpath `/intranet` (ví dụ `https://portal.company.vn/intranet`), giữ mặc định `NEXT_PUBLIC_BASE_PATH=/intranet`.
+> - Nếu chạy thẳng ở **domain riêng tại root** (ví dụ `https://qltt.company.vn/`), **bắt buộc** set `NEXT_PUBLIC_BASE_PATH=` (chuỗi rỗng) ngay lúc `docker compose build frontend` vì Next.js nhúng `basePath` tại thời điểm build.
+
+---
+
+### Bước 2: Cấu hình `.env` & Dựng Compose trên VPS Công ty
+
+Trên VPS công ty, tạo file `.env` chuẩn production nội bộ:
+
+```dotenv
+# Bind toàn bộ service về 127.0.0.1 — chỉ public qua Nginx port 443
+POSTGRES_BIND_ADDRESS=127.0.0.1
+BACKEND_BIND_ADDRESS=127.0.0.1
+FRONTEND_BIND_ADDRESS=127.0.0.1
+
+FRONTEND_PORT=3301
+BACKEND_PORT=5500
+POSTGRES_PORT=55433
+POSTGRES_DB=intranet_qltt
+POSTGRES_USER=intranet
+POSTGRES_PASSWORD=<mat_khau_manh_moi_truong_cong_ty>
+
+# Nếu dùng domain gốc https://qltt.company.vn/ thì để trống; nếu dùng /intranet thì giữ /intranet
+NEXT_PUBLIC_BASE_PATH=/intranet
+
+# LLM nội bộ công ty (chuẩn OpenAI-compatible)
+AI_BASE_URL=http://<ip-hoac-domain-llm-noi-bo>/v1
+AI_API_KEY=<api_key_noi_bo>
+AI_MODEL=<ten_model_noi_bo>
+AI_TIMEOUT=60
+
+# OCR MCP thật của VietinBank (hoặc giữ http://ocr-mcp-demo:8000/litellm/hackathon/ocr nếu dùng bản demo)
+OCR_MCP_URL=http://10.6.136.87:8000/litellm/hackathon/ocr
+OCR_MCP_TOKEN=<hk_token_that>
+OCR_MCP_TIMEOUT=1200
+```
+
+Tạo volume, network (nếu chưa có) và khởi chạy:
+
+```sh
+docker volume create intranet-qltt-db_postgres_data
+docker network create common-service-net
+
+# Nếu VPS có mạng & cần build từ source:
+docker compose --env-file .env up --build -d --wait
+
+# Nếu đã load từ file .tar (offline):
+docker compose --env-file .env up -d --no-build --wait
+```
+
+Kiểm tra các container đều `healthy`:
 
 ```sh
 docker compose --env-file .env ps
+curl -fsS http://127.0.0.1:5500/health
 ```
 
-Xem log tất cả service:
+---
+
+### Bước 3: Public Port 443 (HTTPS) & Nhờ Net Admin Trỏ Domain
+
+**Đúng quy trình chuẩn:**
+1. **Không** mở trực tiếp các port `3301`, `5500`, `55433` ra ngoài mạng. Chỉ mở duy nhất **TCP 443** (và `80` để redirect HTTPS nếu cần) trên firewall của VPS.
+2. Dựng **Nginx Reverse Proxy** trên VPS lắng nghe cổng **443 (SSL/TLS)**, trỏ về Frontend `http://127.0.0.1:3301`.
+3. **Nhờ Net Admin** thực hiện 3 việc:
+   - Trỏ bản ghi DNS (`A` record): `qltt.tenmien-congty.vn` -> `<IP_VPS>`.
+   - Mở firewall cho phép mạng nhân viên/VPN truy cập **TCP 443** tới `<IP_VPS>`.
+   - Cấp chứng chỉ SSL (`.crt` + `.key`, hoặc wildcard cert công ty). *(Nếu công ty dùng F5 / Load Balancer / Cloudflare terminate SSL ở lớp ngoài rồi mới đẩy về VPS, thì chỉ cần cấu hình LB trỏ về `http://<IP_VPS>:3301` hoặc Nginx `80` tùy chính sách an toàn mạng).*
+
+#### Mẫu cấu hình Nginx cho Port 443 (bắt buộc tối ưu cho SSE Chatbot & Upload PDF/OCR)
+
+Tạo `/etc/nginx/conf.d/qltt.conf` (hoặc trên Nginx Gateway):
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name qltt.tenmien-congty.vn;
+
+    ssl_certificate     /etc/nginx/ssl/company.crt;
+    ssl_certificate_key /etc/nginx/ssl/company.key;
+
+    # Cho phép upload batch nhiều PDF/Ảnh chứng từ
+    client_max_body_size 100M;
+
+    # Quan trọng: Tắt buffer & tăng timeout để stream SSE Chatbot (/chat) và quét OCR không bị ngắt 504
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 300s;
+    proxy_send_timeout 300s;
+
+    location / {
+        proxy_pass http://127.0.0.1:3301;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+    }
+}
+```
+
+Kiểm tra & reload Nginx:
 
 ```sh
-docker compose --env-file .env logs -f --tail=200
+sudo nginx -t && sudo systemctl reload nginx
+curl -I https://qltt.tenmien-congty.vn/intranet
 ```
 
-Xem riêng migration/backend/frontend:
+---
+
+## 4. Kiểm tra & Debug nhanh (qua Docker)
 
 ```sh
-docker compose --env-file .env logs --no-color migrate
-docker compose --env-file .env logs --no-color backend
-docker compose --env-file .env logs --no-color frontend
+# Xem trạng thái container
+docker compose --env-file .env ps
+
+# Xem log backend, frontend, ocr, migrate
+docker compose --env-file .env logs -f --tail=100 backend frontend
+
+# Kiểm tra health & tạo hồ sơ demo
+curl -fsS http://127.0.0.1:5500/health
+curl -I http://127.0.0.1:3301/intranet
 ```
 
-Kiểm tra backend health từ bên trong container:
-
-```sh
-docker compose --env-file .env exec backend \
-  python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:5500/health').read().decode())"
-```
-
-Kiểm tra frontend và API proxy từ máy dev:
-
-```sh
-curl -fsS http://127.0.0.1:${FRONTEND_PORT:-3301}/
-curl -fsS -X POST \
-  "http://127.0.0.1:${FRONTEND_PORT:-3301}/api/v1/cases" \
-  -H 'content-type: application/json' \
-  -d '{"name":"Smoke test"}'
-```
-
-Nếu migration fail, đọc log `migrate` trước. Nếu frontend không build được, kiểm tra log `frontend`; không cần dùng Node local vì image build đã pin Node 22.
-
-## 7. Test và build kiểm chứng
-
-Backend test cần kết nối tới PostgreSQL đã migrate. Chạy từ root với password tương ứng:
-
-```sh
-export POSTGRES_HOST=...
-export POSTGRES_PORT=55433
-export POSTGRES_DB=intranet_demo
-export POSTGRES_USER=intranet
-export POSTGRES_PASSWORD=...
-uv --directory backend run python -m unittest discover -s tests -v
-```
-
-Dockerfile backend hiện chỉ đóng gói runtime, không đóng gói thư mục `tests/`; vì vậy hãy chạy backend test từ checkout local với Python/uv và cấu hình PostgreSQL ở trên.
-
-Kiểm tra frontend trực tiếp khi đã cài Node 20.9+:
-
-```sh
-npm --prefix frontend ci
-npm --prefix frontend run typecheck
-npm --prefix frontend run build
-```
-
-Node local cũ có thể làm `next build` fail; Docker build là đường kiểm chứng chuẩn cho máy chưa có Node phù hợp.
-
-## 8. Dừng và làm sạch
-
-Dừng application nhưng giữ database:
-
-```sh
-docker compose --env-file .env down
-```
-
-PostgreSQL trên VPS không được dừng hoặc xóa từ repository này. Chỉ dừng các container của ứng dụng:
-
-```sh
-docker compose --env-file .env down
-```
-
-Xóa image/container không còn dùng chỉ khi đã kiểm tra không có project khác phụ thuộc chúng.
-
-## 9. Cấu trúc chính
-
-- [backend/](backend/) — Flask API, domain rule, PostgreSQL repository và Alembic migration.
-- [frontend/](frontend/) — Next.js UI và Cytoscape graph.
-- [mock/](mock/) — 7 XML giả lập, manifest và runbook demo.
-- [compose.yaml](compose.yaml) — migration, backend, frontend.
-- [docs/project/PROJECT-INDEX.md](docs/project/PROJECT-INDEX.md) — mục lục tài liệu thiết kế.
-- [AGENTS.md](AGENTS.md) — điểm vào quy tắc cho AI/dev agent.
-
-Khi làm việc bằng AI agent, đọc [docs/ai-read-first/START-HERE.md](docs/ai-read-first/START-HERE.md) trước nếu thư mục quy tắc đã được cung cấp trong workspace.
+- **Tài liệu thiết kế & AI Agent**: xem [docs/project/PROJECT-INDEX.md](docs/project/PROJECT-INDEX.md) và [AGENTS.md](AGENTS.md).
