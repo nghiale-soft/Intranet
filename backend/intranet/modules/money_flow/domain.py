@@ -432,15 +432,15 @@ def partition_networks(accounts_by_id, transfers, alert_account_ids):
         if is_clean:
             pattern = "CLEAN"
             title = "Giao dịch sạch / Bình thường"
+        elif suspect_count >= 10 or len(txs) >= 40:
+            pattern = "RAPID_DISPERSAL"
+            title = "Đường dây Gom & Tán nhanh"
         elif structuring_cnt >= 4:
             pattern = "STRUCTURING"
             title = "Chia nhỏ né ngưỡng 400 triệu"
         elif off_hour_cnt >= 4:
             pattern = "OFF_HOUR"
             title = "Giao dịch Ngoài giờ (21h–05h)"
-        elif suspect_count >= 10 or total_vol >= 200_000_000_000:
-            pattern = "RAPID_DISPERSAL"
-            title = "Đường dây Gom & Tán nhanh"
         elif has_cycle:
             pattern = "CIRCULAR_TRADING"
             title = "Vòng tròn Hóa đơn / Luân chuyển"

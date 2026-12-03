@@ -139,6 +139,47 @@ export function MoneyFlow() {
   const [graphBankFilter, setGraphBankFilter] = useState<string>("ALL");
   const [graphMinAmount, setGraphMinAmount] = useState<string>("");
   const [rebuildOpen, setRebuildOpen] = useState(false);
+  const [alertSubTab, setAlertSubTab] = useState<"accounts" | "clusters">("accounts");
+  const [alertSevFilter, setAlertSevFilter] = useState<"all" | "HIGH" | "MEDIUM">("all");
+  const [alertQuery, setAlertQuery] = useState("");
+  const [alertPage, setAlertPage] = useState(1);
+  const [alertDetailOpen, setAlertDetailOpen] = useState(false);
+
+  const filteredAlerts = useMemo(() => {
+    const q = alertQuery.trim().toLowerCase();
+    return alerts.filter((a) => {
+      if (alertSevFilter === "HIGH" && a.severity !== "HIGH") return false;
+      if (alertSevFilter === "MEDIUM" && a.severity === "HIGH") return false;
+      if (!q) return true;
+      return (
+        (a.accountLabel ?? "").toLowerCase().includes(q) ||
+        a.accountCode.toLowerCase().includes(q) ||
+        a.reason.toLowerCase().includes(q)
+      );
+    });
+  }, [alerts, alertSevFilter, alertQuery]);
+
+  const alertTotalPages = Math.max(1, Math.ceil(filteredAlerts.length / 10));
+  const pagedAlerts = useMemo(
+    () => filteredAlerts.slice((alertPage - 1) * 10, alertPage * 10),
+    [filteredAlerts, alertPage],
+  );
+
+  const filteredClusters = useMemo(() => {
+    const q = alertQuery.trim().toLowerCase();
+    if (!q) return clusters;
+    return clusters.filter(
+      (c) =>
+        c.hubName.toLowerCase().includes(q) ||
+        c.memberNames.some((m) => m.toLowerCase().includes(q)),
+    );
+  }, [clusters, alertQuery]);
+
+  const clusterTotalPages = Math.max(1, Math.ceil(filteredClusters.length / 10));
+  const pagedClusters = useMemo(
+    () => filteredClusters.slice((alertPage - 1) * 10, alertPage * 10),
+    [filteredClusters, alertPage],
+  );
 
   const filteredNetworks = useMemo(() => {
     const q = netQuery.trim().toLowerCase();
@@ -175,6 +216,8 @@ export function MoneyFlow() {
     setSelectedEdgeGroup(null);
     setDetail(null);
     setActive(notices[0] ?? null);
+    setAlertDetailOpen(false);
+    setAlertPage(1);
     if (nets.length > 1) {
       const first = nets[0];
       setActiveNetworkId(first.id);
@@ -364,6 +407,7 @@ export function MoneyFlow() {
       const params = new URLSearchParams({ focus: cluster.hubAccountId, depth: "1" });
       const data = await request<GraphData>(`/cases/${caseId}/graph?${params}`);
       setGraph(data);
+      setGraphViewMode("canvas");
       setFocus(cluster.hubAccountId);
       setAppliedFocus(cluster.hubAccountId);
       setDepth("1");
@@ -930,145 +974,298 @@ export function MoneyFlow() {
 
       {caseId && tab === "alerts" && (
         <section aria-label="Trung tâm cảnh báo và bảng kê STR">
-          <div className="card-head" style={{ marginBottom: 12 }}>
-            <div>
-              <h2 style={{ margin: 0 }}>Trung tâm Cảnh báo Đáng ngờ ({alerts.length})</h2>
-              <p className="muted-text" style={{ margin: "2px 0 0" }}>
-                Chấm điểm theo 7 tiêu chí Luật PCRT 2022 (gồm liên đới móc nối). Click từng cảnh báo hoặc bấm Đánh giá lại để quét từng tài khoản.
-              </p>
-            </div>
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setReEvalOpen(true)}>
-              Đánh giá lại
-            </button>
-          </div>
-
-          {clusters.length > 0 && (
-            <div className="clusters-wrap">
-              {clusters.map((c, idx) => (
-                <div key={c.id} className="cluster-banner">
-                  <div>
-                    <div className="alert-item-head" style={{ justifyContent: "flex-start" }}>
-                      <strong>Cụm Đường dây Liên đới #{idx + 1} · Đầu mối {c.hubName}</strong>
-                      <span className="badge-danger">{c.memberCount} TK móc nối · {c.transferCount} GD</span>
-                    </div>
-                    <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#7c2d12" }}>
-                      Tổng lưu chuyển nội cụm: <strong>{amountLabel(c.totalVolumeVnd, "VND")}</strong> · Thành viên:{" "}
-                      {c.memberNames.slice(0, 6).join(", ")}
-                      {c.memberNames.length > 6 ? ` (+${c.memberNames.length - 6} TK khác)` : ""}
-                    </p>
-                  </div>
-                  <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => openClusterOnGraph(c)}>
-                    Kiểm tra cả cụm trên biểu đồ →
-                  </button>
+          {!alertDetailOpen || !active ? (
+            <>
+              <div className="card-head" style={{ marginBottom: 12 }}>
+                <div>
+                  <h2 style={{ margin: 0 }}>
+                    Danh sách Cảnh báo ({alerts.length} TK · {clusters.length} cụm đường dây)
+                  </h2>
+                  <p className="muted-text" style={{ margin: "2px 0 0" }}>
+                    Chấm điểm theo 7 tiêu chí Luật PCRT 2022. Click một dòng để xem chi tiết checklist và bằng chứng chứng từ.
+                  </p>
                 </div>
-              ))}
-            </div>
-          )}
-          {alerts.length === 0 ? (
-            <p>Chưa có cảnh báo.</p>
-          ) : (
-            <div className="alerts-split">
-              <div className="alerts-list-col">
-                {alerts.map((alert) => {
-                  const isSelected = (active?.id ?? alerts[0]?.id) === alert.id;
-                  return (
-                    <button
-                      type="button"
-                      key={alert.id}
-                      className={`alert-card alert-list-item ${isSelected ? "is-selected" : ""}`}
-                      onClick={() => setActive(alert)}
-                    >
-                      <div className="alert-item-head">
-                        <strong>{alert.accountLabel ?? alert.accountCode}</strong>
-                        <span className={alert.severity === "HIGH" ? "badge-danger" : "badge-warn"}>
-                          {alert.matchedCount ?? 1}/{alert.totalRules ?? 6} tiêu chí
-                        </span>
-                      </div>
-                      <small style={{ color: "var(--text-muted)" }}>{alert.accountCode}</small>
-                      <span>{alert.reason}</span>
-                      <span>
-                        {amountLabel(alert.incomingVnd, "VND")} vào · {amountLabel(alert.outgoingVnd, "VND")} ra
-                      </span>
-                    </button>
-                  );
-                })}
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setReEvalOpen(true)}>
+                  Đánh giá lại
+                </button>
               </div>
 
-              {(() => {
-                const current = active ?? alerts[0];
-                if (!current) return null;
-                return (
-                  <div className="alert-detail-col">
-                    <div className="alert-detail-head">
-                      <div>
-                        <div className="alert-item-head">
-                          <h3 style={{ margin: 0 }}>{current.accountLabel ?? current.accountCode}</h3>
-                          <span className={current.severity === "HIGH" ? "badge-danger" : "badge-warn"}>
-                            {current.severity === "HIGH" ? "Rủi ro cao" : "Cần kiểm tra"} · {current.riskScore ?? 0}/{current.maxScore ?? 120} điểm
-                          </span>
-                        </div>
-                        <small style={{ color: "var(--text-muted)" }}>
-                          Số TK: <code>{current.accountCode}</code> · Positive {current.matchedCount ?? 1}/{current.totalRules ?? 7} tiêu chí kiểm tra
-                        </small>
-                      </div>
-                      <div className="alert-actions-row">
-                        <button type="button" disabled={busy} onClick={() => openAlert(current)}>
-                          Kiểm tra {current.evidence.length} GD trên biểu đồ
-                        </button>
-                        <button type="button" className="btn-secondary" onClick={() => exportStrCsv(current)}>
-                          Xuất bảng kê STR (CSV)
-                        </button>
-                      </div>
+              <div className="vouchers-toolbar" style={{ marginBottom: 10 }}>
+                <div className="bank-pills">
+                  <button
+                    type="button"
+                    className={alertSubTab === "accounts" ? "" : "btn-secondary"}
+                    onClick={() => { setAlertSubTab("accounts"); setAlertPage(1); }}
+                  >
+                    Tài khoản cảnh báo ({alerts.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={alertSubTab === "clusters" ? "" : "btn-secondary"}
+                    onClick={() => { setAlertSubTab("clusters"); setAlertPage(1); }}
+                  >
+                    Cụm đường dây liên đới ({clusters.length})
+                  </button>
+                </div>
+
+                <div className="bank-pills">
+                  {alertSubTab === "accounts" && (
+                    <>
+                      <button
+                        type="button"
+                        className={alertSevFilter === "all" ? "" : "btn-secondary"}
+                        onClick={() => { setAlertSevFilter("all"); setAlertPage(1); }}
+                      >
+                        Tất cả
+                      </button>
+                      <button
+                        type="button"
+                        className={alertSevFilter === "HIGH" ? "" : "btn-secondary"}
+                        onClick={() => { setAlertSevFilter("HIGH"); setAlertPage(1); }}
+                      >
+                        Rủi ro cao ({alerts.filter((a) => a.severity === "HIGH").length})
+                      </button>
+                      <button
+                        type="button"
+                        className={alertSevFilter === "MEDIUM" ? "" : "btn-secondary"}
+                        onClick={() => { setAlertSevFilter("MEDIUM"); setAlertPage(1); }}
+                      >
+                        Cần kiểm tra ({alerts.filter((a) => a.severity !== "HIGH").length})
+                      </button>
+                    </>
+                  )}
+                  <input
+                    type="search"
+                    placeholder={alertSubTab === "accounts" ? "Tìm tên TK, số TK hoặc lý do..." : "Tìm đầu mối hoặc thành viên cụm..."}
+                    value={alertQuery}
+                    onChange={(e) => { setAlertQuery(e.target.value); setAlertPage(1); }}
+                  />
+                </div>
+              </div>
+
+              {alertSubTab === "accounts" ? (
+                filteredAlerts.length === 0 ? (
+                  <p className="muted-text">Không có tài khoản cảnh báo nào phù hợp.</p>
+                ) : (
+                  <>
+                    <div className="vouchers-table-wrap">
+                      <table className="edms-table">
+                        <thead>
+                          <tr>
+                            <th>Tài khoản</th>
+                            <th>Số TK</th>
+                            <th>Lý do nổi bật</th>
+                            <th>Tiêu chí</th>
+                            <th>Điểm</th>
+                            <th>Vào / Ra</th>
+                            <th>Mức độ</th>
+                            <th>Thao tác</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {pagedAlerts.map((alert) => (
+                            <tr
+                              key={alert.id}
+                              style={{ cursor: "pointer" }}
+                              onClick={() => { setActive(alert); setAlertDetailOpen(true); }}
+                            >
+                              <td><strong>{alert.accountLabel ?? alert.accountCode}</strong></td>
+                              <td><code>{alert.accountCode}</code></td>
+                              <td>{alert.reason}</td>
+                              <td>{alert.matchedCount ?? 1}/{alert.totalRules ?? 7}</td>
+                              <td><strong>{alert.riskScore ?? 0}/{alert.maxScore ?? 120}đ</strong></td>
+                              <td>
+                                {amountLabel(alert.incomingVnd, "VND")}
+                                <br />
+                                <small className="muted-text">Ra: {amountLabel(alert.outgoingVnd, "VND")}</small>
+                              </td>
+                              <td>
+                                <span className={alert.severity === "HIGH" ? "badge-danger" : "badge-warn"}>
+                                  {alert.severity === "HIGH" ? "Rủi ro cao" : "Cần kiểm tra"}
+                                </span>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="link"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActive(alert);
+                                    setAlertDetailOpen(true);
+                                  }}
+                                >
+                                  Chi tiết →
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
 
-                    {current.summary && <p className="alert-summary-box">{current.summary}</p>}
-
-                    <h4>Checklist Đối chiếu Tiêu chí Gian lận &amp; Rửa tiền</h4>
-                    <div className="checklist-grid">
-                      {(current.checklist ?? []).map((item) => (
-                        <div key={item.code} className={`checklist-row ${item.passed ? "is-positive" : "is-negative"}`}>
-                          <div className="checklist-status">
-                            <CriterionStatusTag state={item.passed ? "positive" : "negative"} />
-                            <small className="checklist-weight">{item.passed ? `+${item.weight}đ` : "0đ"}</small>
-                          </div>
-                          <div className="checklist-body">
-                            <div className="checklist-title">
-                              <strong>{item.title}</strong>
+                    {alertTotalPages > 1 && (
+                      <div className="vouchers-toolbar" style={{ marginTop: 10 }}>
+                        <small className="muted-text">
+                          Trang {alertPage}/{alertTotalPages} · {filteredAlerts.length} tài khoản
+                        </small>
+                        <div className="bank-pills">
+                          <button type="button" className="btn-secondary" disabled={alertPage <= 1} onClick={() => setAlertPage((p) => p - 1)}>
+                            ← Trước
+                          </button>
+                          <button type="button" className="btn-secondary" disabled={alertPage >= alertTotalPages} onClick={() => setAlertPage((p) => p + 1)}>
+                            Sau →
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )
+              ) : filteredClusters.length === 0 ? (
+                <p className="muted-text">Không có cụm đường dây liên đới nào phù hợp.</p>
+              ) : (
+                <>
+                  <div className="vouchers-table-wrap">
+                    <table className="edms-table">
+                      <thead>
+                        <tr>
+                          <th>Cụm Đường dây</th>
+                          <th>Đầu mối</th>
+                          <th>TK móc nối</th>
+                          <th>Số GD</th>
+                          <th>Tổng lưu chuyển</th>
+                          <th>Thành viên tiêu biểu</th>
+                          <th>Thao tác</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pagedClusters.map((c, idx) => (
+                          <tr key={c.id} style={{ cursor: "pointer" }} onClick={() => openClusterOnGraph(c)}>
+                            <td><strong>Cụm #{(alertPage - 1) * 10 + idx + 1}</strong></td>
+                            <td><strong>{c.hubName}</strong></td>
+                            <td><span className="badge-danger">{c.memberCount} TK</span></td>
+                            <td>{c.transferCount} GD</td>
+                            <td><strong>{amountLabel(c.totalVolumeVnd, "VND")}</strong></td>
+                            <td>
+                              {c.memberNames.slice(0, 4).join(", ")}
+                              {c.memberNames.length > 4 ? ` (+${c.memberNames.length - 4} TK)` : ""}
+                            </td>
+                            <td>
                               <button
                                 type="button"
-                                className="checklist-law-btn"
-                                onClick={() => void openLegalModal(item.legalRef)}
-                                title="Xem nội dung điều luật"
+                                className="link"
+                                disabled={busy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openClusterOnGraph(c);
+                                }}
                               >
-                                <AntBookIcon size={12} />
-                                <span>{item.legalRef}</span>
+                                Xem biểu đồ →
                               </button>
-                            </div>
-                            <p>{item.detail}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="alert-evidence-list" style={{ marginTop: 14 }}>
-                      <small>Chứng từ bằng chứng ({current.evidence.length} tờ — bấm để xem PDF gốc):</small>
-                      <div className="bank-pills" style={{ marginTop: 6 }}>
-                        {current.evidence.map((ev) => (
-                          <button
-                            key={ev.id}
-                            type="button"
-                            className="btn-secondary"
-                            onClick={() => openVoucherPdfByRef(ev.reference)}
-                          >
-                            📄 {ev.reference ?? ev.id}
-                          </button>
+                            </td>
+                          </tr>
                         ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {clusterTotalPages > 1 && (
+                    <div className="vouchers-toolbar" style={{ marginTop: 10 }}>
+                      <small className="muted-text">
+                        Trang {alertPage}/{clusterTotalPages} · {filteredClusters.length} cụm
+                      </small>
+                      <div className="bank-pills">
+                        <button type="button" className="btn-secondary" disabled={alertPage <= 1} onClick={() => setAlertPage((p) => p - 1)}>
+                          ← Trước
+                        </button>
+                        <button type="button" className="btn-secondary" disabled={alertPage >= clusterTotalPages} onClick={() => setAlertPage((p) => p + 1)}>
+                          Sau →
+                        </button>
                       </div>
                     </div>
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            (() => {
+              const current = active;
+              return (
+                <div className="alert-detail-col">
+                  <div className="vouchers-toolbar" style={{ marginBottom: 12 }}>
+                    <button type="button" className="btn-outline btn-sm" onClick={() => setAlertDetailOpen(false)}>
+                      ← Quay lại danh sách cảnh báo
+                    </button>
+                    <div className="alert-actions-row">
+                      <button type="button" disabled={busy} onClick={() => openAlert(current)}>
+                        Kiểm tra {current.evidence.length} GD trên biểu đồ
+                      </button>
+                      <button type="button" className="btn-secondary" onClick={() => exportStrCsv(current)}>
+                        Xuất bảng kê STR (CSV)
+                      </button>
+                    </div>
                   </div>
-                );
-              })()}
-            </div>
+
+                  <div className="alert-detail-head">
+                    <div>
+                      <div className="alert-item-head">
+                        <h3 style={{ margin: 0 }}>{current.accountLabel ?? current.accountCode}</h3>
+                        <span className={current.severity === "HIGH" ? "badge-danger" : "badge-warn"}>
+                          {current.severity === "HIGH" ? "Rủi ro cao" : "Cần kiểm tra"} · {current.riskScore ?? 0}/{current.maxScore ?? 120} điểm
+                        </span>
+                      </div>
+                      <small style={{ color: "var(--text-muted)" }}>
+                        Số TK: <code>{current.accountCode}</code> · Positive {current.matchedCount ?? 1}/{current.totalRules ?? 7} tiêu chí kiểm tra
+                      </small>
+                    </div>
+                  </div>
+
+                  {current.summary && <p className="alert-summary-box">{current.summary}</p>}
+
+                  <h4>Checklist Đối chiếu Tiêu chí Gian lận &amp; Rửa tiền</h4>
+                  <div className="checklist-grid">
+                    {(current.checklist ?? []).map((item) => (
+                      <div key={item.code} className={`checklist-row ${item.passed ? "is-positive" : "is-negative"}`}>
+                        <div className="checklist-status">
+                          <CriterionStatusTag state={item.passed ? "positive" : "negative"} />
+                          <small className="checklist-weight">{item.passed ? `+${item.weight}đ` : "0đ"}</small>
+                        </div>
+                        <div className="checklist-body">
+                          <div className="checklist-title">
+                            <strong>{item.title}</strong>
+                            <button
+                              type="button"
+                              className="checklist-law-btn"
+                              onClick={() => void openLegalModal(item.legalRef)}
+                              title="Xem nội dung điều luật"
+                            >
+                              <AntBookIcon size={12} />
+                              <span>{item.legalRef}</span>
+                            </button>
+                          </div>
+                          <p>{item.detail}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="alert-evidence-list" style={{ marginTop: 14 }}>
+                    <small>Chứng từ bằng chứng ({current.evidence.length} tờ — bấm để xem PDF gốc):</small>
+                    <div className="bank-pills" style={{ marginTop: 6 }}>
+                      {current.evidence.map((ev) => (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => openVoucherPdfByRef(ev.reference)}
+                        >
+                          📄 {ev.reference ?? ev.id}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
           )}
         </section>
       )}
