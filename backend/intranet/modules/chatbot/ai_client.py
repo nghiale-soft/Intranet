@@ -8,6 +8,14 @@ from openai import OpenAI
 RETRY_AFTER_RE = re.compile(r"try again in ([\d.]+)s", re.IGNORECASE)
 
 
+def _is_transient_error(err: Exception) -> bool:
+    status = getattr(err, "status_code", None)
+    if status in (429, 500, 502, 503, 504):
+        return True
+    name = type(err).__name__
+    return name in ("InternalServerError", "APIConnectionError", "APITimeoutError", "RateLimitError")
+
+
 class AiClient(Protocol):
     def stream(self, messages: list[dict]) -> Iterator[str]: ...
 
@@ -65,13 +73,33 @@ class OpenAICompatibleClient:
                         },
                     ]
                     continue
+                if _is_transient_error(err) and attempt < 2:
+                    time.sleep(1.2 * (attempt + 1))
+                    continue
                 raise
         raise last_err  # pragma: no cover
 
     def stream(self, messages: list[dict]) -> Iterator[str]:
-        response = self.client.chat.completions.create(
-            model=self.model, messages=messages, stream=True, max_tokens=700
-        )
-        for chunk in response:
-            if chunk.choices and chunk.choices[0].delta.content:  # bỏ qua chunk rỗng
-                yield chunk.choices[0].delta.content
+        last_err = None
+        for attempt in range(3):
+            try:
+                response = self.client.chat.completions.create(
+                    model=self.model, messages=messages, stream=True, max_tokens=700
+                )
+                for chunk in response:
+                    if chunk.choices and chunk.choices[0].delta.content:  # bỏ qua chunk rỗng
+                        yield chunk.choices[0].delta.content
+                return
+            except Exception as err:
+                last_err = err
+                err_str = str(err)
+                if "rate_limit_exceeded" in err_str and attempt < 2:
+                    m = RETRY_AFTER_RE.search(err_str)
+                    wait_s = min(12.0, float(m.group(1)) + 0.6) if m else 4.0
+                    time.sleep(wait_s)
+                    continue
+                if _is_transient_error(err) and attempt < 2:
+                    time.sleep(1.2 * (attempt + 1))
+                    continue
+                raise
+        raise last_err  # pragma: no cover
